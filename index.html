@@ -46,6 +46,8 @@
       source: "source-videos"
     };
 
+    const ACTIVE_STATUSES = ["queued", "transcribing", "analyzing", "rendering"];
+
     const state = {
       activeMenu: "Dashboard",
       sidebarOpen: false,
@@ -109,6 +111,13 @@
       if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
       if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
       return `${(n / 1073741824).toFixed(2)} GB`;
+    }
+
+    function extractYouTubeId(url = "") {
+      const match = String(url).match(
+        /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/
+      );
+      return match ? match[1] : null;
     }
 
     function isAdmin() {
@@ -175,7 +184,6 @@
         if (!ajRes.error) state.adminJobs = ajRes.data || [];
       }
 
-      // Prefetch signed URLs untuk preview klip
       for (const clip of state.clips.slice(0, 12)) {
         if (clip.video_storage_path) await getSignedUrl(BUCKETS.video, clip.video_storage_path);
         if (clip.thumbnail_storage_path) await getSignedUrl(BUCKETS.thumbnail, clip.thumbnail_storage_path);
@@ -271,6 +279,74 @@
       saveLocalState();
     }
 
+    async function cancelJob(jobId) {
+      const job = state.jobs.find((j) => String(j.id) === String(jobId));
+      if (!job) return;
+
+      job.status = "cancelled";
+      job.progress = 0;
+      job.stage_message = "Dihentikan manual oleh user";
+      addLog("CANCEL_JOB", { job_id: jobId });
+      saveLocalState();
+
+      if (state.supabase && state.session?.user) {
+        const { error } = await state.supabase
+          .from("render_jobs")
+          .update({
+            status: "cancelled",
+            progress: 0,
+            stage_message: "Dihentikan manual oleh user"
+          })
+          .eq("id", jobId);
+
+        if (error) {
+          notify(`Gagal stop di Supabase: ${error.message}`, "error");
+          return;
+        }
+        await refreshSupabaseData();
+      }
+
+      notify(`Job ${String(jobId).slice(0, 8)} dihentikan.`, "info");
+      render();
+    }
+
+    async function cancelAllActiveJobs() {
+      const active = state.jobs.filter((j) => ACTIVE_STATUSES.includes(j.status));
+      if (!active.length) {
+        notify("Tidak ada job aktif yang perlu dihentikan.", "info");
+        return;
+      }
+
+      active.forEach((j) => {
+        j.status = "cancelled";
+        j.progress = 0;
+        j.stage_message = "Dihentikan manual oleh user";
+      });
+      addLog("CANCEL_ALL_JOBS", { count: active.length });
+      saveLocalState();
+
+      if (state.supabase && state.session?.user) {
+        const ids = active.map((j) => j.id);
+        const { error } = await state.supabase
+          .from("render_jobs")
+          .update({
+            status: "cancelled",
+            progress: 0,
+            stage_message: "Dihentikan manual oleh user"
+          })
+          .in("id", ids);
+
+        if (error) {
+          notify(`Gagal stop massal di Supabase: ${error.message}`, "error");
+          return;
+        }
+        await refreshSupabaseData();
+      }
+
+      notify(`${active.length} job aktif berhasil dihentikan.`, "success");
+      render();
+    }
+
     async function generateClips() {
       const targetClips = state.clipCount === "custom" ? Number(state.customClipCount || 5) : Number(state.clipCount);
       const targetDur = state.durationSec === "custom" ? Number(state.customDurationSec || 45) : Number(state.durationSec);
@@ -308,13 +384,12 @@
       state.projects.unshift(newProject);
       state.jobs.unshift(newJob);
       addLog("GENERATE_CLIPS", { title, targetClips, targetDur, style: state.style });
+      saveLocalState();
       state.activeMenu = "Video Processing";
       render();
 
-      // Upload ke Supabase Storage jika login & ada file
-      let sourceStoragePath = null;
       if (state.supabase && state.session?.user && file) {
-        sourceStoragePath = `${state.session.user.id}/${projectId}/${file.name}`;
+        const sourceStoragePath = `${state.session.user.id}/${projectId}/${file.name}`;
         const { error: upErr } = await state.supabase.storage.from(BUCKETS.source).upload(sourceStoragePath, file, { upsert: true });
         if (upErr) notify(`Upload storage gagal (fallback lokal): ${upErr.message}`, "warn");
 
@@ -341,16 +416,19 @@
           progress: 10,
           stage_message: "Menunggu worker backend FastAPI..."
         });
+        notify("Job masuk antrean Supabase. Klik Stop / Cancel jika ingin membatalkan.", "info");
+        return;
       }
 
-      // Simulasi progres lokal bila belum ada worker aktif
       const steps = [
         [30, "transcribing", "Transkripsi audio & deteksi hook..."],
         [65, "analyzing", "Analisis konteks & momen terbaik..."],
         [90, "rendering", "Menyiapkan klip & thumbnail..."]
       ];
       for (const [prog, st, msg] of steps) {
+        if (newJob.status === "cancelled") return;
         await new Promise((r) => setTimeout(r, 450));
+        if (newJob.status === "cancelled") return;
         newJob.progress = prog;
         newJob.status = st;
         newJob.stage_message = msg;
@@ -471,10 +549,31 @@
       `;
     }
 
+    function renderSourcePreview() {
+      if (state.files[0]) {
+        return `<video src="${URL.createObjectURL(state.files[0])}" controls playsinline class="w-full rounded-xl bg-black max-h-80"></video>`;
+      }
+      const ytId = extractYouTubeId(state.sourceUrl);
+      if (ytId) {
+        return `
+          <div class="space-y-2">
+            <iframe
+              src="https://www.youtube.com/embed/${ytId}"
+              class="w-full rounded-xl bg-black aspect-video"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen
+            ></iframe>
+            <div class="text-[11px] text-amber-300">Preview embed saja. Untuk potong & render MP4 otomatis, upload file video lokal atau hubungkan worker backend.</div>
+          </div>
+        `;
+      }
+      return `<div class="h-56 rounded-xl bg-slate-950/70 flex items-center justify-center text-xs text-slate-400 p-4 text-center">Preview muncul setelah upload video atau tempel URL YouTube valid</div>`;
+    }
+
     function renderMainContent() {
       const totalDur = state.projects.reduce((s, p) => s + Number(p.source_duration_sec || 0), 0);
       const totalBytes = state.projects.reduce((s, p) => s + Number(p.source_size_bytes || 0), 0);
-      const activeJobs = state.jobs.filter((j) => !["completed", "failed", "cancelled"].includes(j.status)).length;
+      const activeJobs = state.jobs.filter((j) => ACTIVE_STATUSES.includes(j.status)).length;
       const doneJobs = state.jobs.filter((j) => j.status === "completed").length;
       const activeClip = state.clips.find((c) => c.id === state.activeClipId) || state.clips[0] || null;
 
@@ -557,26 +656,44 @@
               </div>
               <div class="glass rounded-2xl p-5 space-y-3">
                 <h3 class="font-bold text-sky-300">Preview Sumber</h3>
-                ${state.files[0]
-                  ? `<video src="${URL.createObjectURL(state.files[0])}" controls playsinline class="w-full rounded-xl bg-black max-h-80"></video>`
-                  : `<div class="h-56 rounded-xl bg-slate-950/70 flex items-center justify-center text-xs text-slate-400">Preview muncul setelah upload video</div>`}
+                ${renderSourcePreview()}
               </div>
             </div>
           `;
 
-        case "Video Processing":
+        case "Video Processing": {
+          const hasActiveJobs = state.jobs.some((j) => ACTIVE_STATUSES.includes(j.status));
           return `
             <div class="glass rounded-2xl p-5 space-y-3">
-              <h2 class="text-lg font-bold text-amber-300">Antrean Render & Progress Real-Time</h2>
-              ${state.jobs.length ? state.jobs.map((j) => `
-                <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-                  <div class="flex justify-between text-sm"><b>Job ${String(j.id).slice(0,8)}</b><span class="text-sky-300 uppercase">${j.status} (${j.progress}%)</span></div>
-                  <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-sky-400" style="width:${j.progress}%"></div></div>
-                  <div class="text-xs text-slate-400">${j.stage_message || ""}</div>
-                </div>
-              `).join("") : `<p class="text-sm text-slate-400">Belum ada job rendering.</p>`}
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-lg font-bold text-amber-300">Antrean Render & Progress Real-Time</h2>
+                ${hasActiveJobs ? `<button id="cancelAllJobsBtn" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Stop Semua Job Aktif</button>` : ""}
+              </div>
+              ${state.jobs.length ? state.jobs.map((j) => {
+                const isRunning = ACTIVE_STATUSES.includes(j.status);
+                const badgeColor =
+                  j.status === "completed" ? "text-emerald-300" :
+                  j.status === "cancelled" ? "text-rose-300" :
+                  j.status === "failed" ? "text-rose-400" : "text-sky-300";
+                return `
+                  <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <b>Job ${String(j.id).slice(0,8)}</b>
+                      <div class="flex items-center gap-2">
+                        <span class="${badgeColor} uppercase text-xs font-bold">${j.status} (${j.progress}%)</span>
+                        ${isRunning ? `<button data-cancel-job="${j.id}" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Stop / Cancel</button>` : ""}
+                      </div>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div class="h-full ${j.status === "cancelled" ? "bg-rose-500" : "bg-sky-400"}" style="width:${j.progress}%"></div>
+                    </div>
+                    <div class="text-xs text-slate-400">${j.stage_message || ""}</div>
+                  </div>
+                `;
+              }).join("") : `<p class="text-sm text-slate-400">Belum ada job rendering.</p>`}
             </div>
           `;
+        }
 
         case "AI Subtitle":
           return `
@@ -746,6 +863,10 @@
         state.files = Array.from(e.target.files || []);
         render();
       });
+      document.getElementById("sourceUrlInput")?.addEventListener("input", (e) => {
+        state.sourceUrl = e.target.value;
+        if (!state.files[0]) render();
+      });
       const dz = document.getElementById("dropZone");
       if (dz) {
         dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("bg-sky-500/15"); });
@@ -766,6 +887,16 @@
         state.resolution = document.getElementById("resSel")?.value || "1080p";
         state.language = document.getElementById("langSel")?.value || "id";
         generateClips();
+      });
+
+      document.getElementById("cancelAllJobsBtn")?.addEventListener("click", () => {
+        cancelAllActiveJobs();
+      });
+
+      document.querySelectorAll("[data-cancel-job]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          cancelJob(btn.dataset.cancelJob);
+        });
       });
 
       document.getElementById("dlSrtBtn")?.addEventListener("click", () => {
