@@ -78,6 +78,7 @@
       jobs: JSON.parse(localStorage.getItem("amp_local_jobs") || "[]"),
       clips: JSON.parse(localStorage.getItem("amp_local_clips") || "[]"),
       logs: JSON.parse(localStorage.getItem("amp_local_logs") || "[]"),
+      templates: JSON.parse(localStorage.getItem("amp_local_templates") || "[]"),
       adminUsers: [],
       adminJobs: [],
       signedCache: new Map(),
@@ -103,6 +104,7 @@
       localStorage.setItem("amp_local_jobs", JSON.stringify(state.jobs.slice(0, 100)));
       localStorage.setItem("amp_local_clips", JSON.stringify(state.clips.slice(0, 200)));
       localStorage.setItem("amp_local_logs", JSON.stringify(state.logs.slice(0, 100)));
+      localStorage.setItem("amp_local_templates", JSON.stringify(state.templates.slice(0, 200)));
     }
 
     function formatBytes(bytes = 0) {
@@ -158,22 +160,42 @@
       return data.signedUrl;
     }
 
+    function normalizeTemplateRow(row) {
+      const cfg = row.config_json || {};
+      return {
+        id: row.id,
+        name: row.name,
+        category: row.category || "Viral TikTok",
+        ratio: cfg.aspect_ratio || "9:16",
+        resolution: cfg.resolution || "1080p",
+        durationSec: cfg.target_duration_sec || 45,
+        language: cfg.language || "id",
+        system: Boolean(row.is_system),
+        user_id: row.user_id || null
+      };
+    }
+
     async function refreshSupabaseData() {
       if (!state.supabase || !state.session?.user) return;
       const uid = state.session.user.id;
       const { data: prof } = await state.supabase.from("profiles").select("*").eq("id", uid).single();
       if (prof) state.profile = prof;
 
-      const [pRes, jRes, cRes, lRes] = await Promise.all([
+      const [pRes, jRes, cRes, lRes, tRes] = await Promise.all([
         state.supabase.from("projects").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
         state.supabase.from("render_jobs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
         state.supabase.from("clips").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
-        state.supabase.from("activity_logs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(40)
+        state.supabase.from("activity_logs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(40),
+        state.supabase.from("templates").select("*").order("created_at", { ascending: false }).limit(100)
       ]);
       if (!pRes.error) state.projects = pRes.data || [];
       if (!jRes.error) state.jobs = jRes.data || [];
       if (!cRes.error) state.clips = cRes.data || [];
       if (!lRes.error) state.logs = lRes.data || [];
+      if (!tRes.error) {
+        state.templates = (tRes.data || []).map(normalizeTemplateRow);
+        saveLocalState();
+      }
 
       if (isAdmin()) {
         const [uRes, ajRes] = await Promise.all([
@@ -277,6 +299,80 @@
     function addLog(action, metadata = {}) {
       state.logs.unshift({ id: Date.now(), action, metadata, created_at: new Date().toISOString() });
       saveLocalState();
+    }
+
+    async function saveTemplate({ name, category, ratio, resolution, durationSec, language }) {
+      const cleanName = String(name || "").trim();
+      if (!cleanName) {
+        notify("Isi nama template terlebih dahulu.", "warn");
+        return;
+      }
+
+      const payloadConfig = {
+        aspect_ratio: ratio || state.aspectRatio,
+        resolution: resolution || state.resolution,
+        target_duration_sec: Number(durationSec || state.durationSec || 45),
+        language: language || state.language
+      };
+
+      if (state.supabase && state.session?.user) {
+        const { data, error } = await state.supabase
+          .from("templates")
+          .insert({
+            user_id: state.session.user.id,
+            name: cleanName,
+            category: category || state.style,
+            is_system: false,
+            config_json: payloadConfig
+          })
+          .select("*")
+          .single();
+
+        if (error) {
+          notify(`Gagal simpan ke Supabase: ${error.message}`, "error");
+          return;
+        }
+        state.templates.unshift(normalizeTemplateRow(data));
+        saveLocalState();
+        addLog("SAVE_TEMPLATE_SUPABASE", { name: cleanName, ratio: payloadConfig.aspect_ratio });
+        notify(`Template "${cleanName}" tersimpan ke Supabase.`, "success");
+        render();
+        return;
+      }
+
+      state.templates.unshift({
+        id: `local-${Date.now()}`,
+        name: cleanName,
+        category: category || state.style,
+        ratio: payloadConfig.aspect_ratio,
+        resolution: payloadConfig.resolution,
+        durationSec: payloadConfig.target_duration_sec,
+        language: payloadConfig.language,
+        system: false
+      });
+      saveLocalState();
+      addLog("SAVE_TEMPLATE_LOCAL", { name: cleanName });
+      notify(`Template "${cleanName}" tersimpan (mode lokal).`, "success");
+      render();
+    }
+
+    async function deleteTemplate(templateId) {
+      const tpl = state.templates.find((t) => String(t.id) === String(templateId));
+      if (!tpl || tpl.system) return;
+
+      if (state.supabase && state.session?.user && !String(templateId).startsWith("local-")) {
+        const { error } = await state.supabase.from("templates").delete().eq("id", templateId);
+        if (error) {
+          notify(`Gagal hapus template: ${error.message}`, "error");
+          return;
+        }
+      }
+
+      state.templates = state.templates.filter((t) => String(t.id) !== String(templateId));
+      saveLocalState();
+      addLog("DELETE_TEMPLATE", { id: templateId, name: tpl.name });
+      notify(`Template "${tpl.name}" dihapus.`, "info");
+      render();
     }
 
     async function cancelJob(jobId) {
@@ -661,6 +757,79 @@
             </div>
           `;
 
+        case "Template Editing": {
+          const systemPresets = STYLES.map((name, i) => ({
+            id: `sys-${i}`,
+            name,
+            category: name,
+            ratio: name === "Podcast Professional" ? "16:9" : "9:16",
+            resolution: "1080p",
+            durationSec: 45,
+            language: "id",
+            system: true
+          }));
+          const allTemplates = [
+            ...state.templates.filter((t) => !t.system),
+            ...systemPresets
+          ];
+          return `
+            <div class="space-y-5">
+              <div class="glass rounded-2xl p-5 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 class="text-lg font-bold text-amber-300">Template Editing Interaktif</h2>
+                    <p class="text-xs text-slate-400">Preset aktif: <b>${state.style}</b> • Rasio <b>${state.aspectRatio}</b> • Resolusi <b>${state.resolution}</b> • Durasi <b>${state.durationSec}s</b></p>
+                  </div>
+                  <span class="text-xs px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold">
+                    ${state.supabase && state.session ? "Sync: Supabase DB" : "Sync: Lokal"}
+                  </span>
+                </div>
+                <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <input id="tplNameInput" class="lg:col-span-2 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="Nama template baru (mis. Hook AMP Shorts)" />
+                  <select id="tplCatSel" class="p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                    ${STYLES.map((s) => `<option value="${s}" ${state.style===s?"selected":""}>${s}</option>`).join("")}
+                  </select>
+                  <select id="tplRatioSel" class="p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                    ${["9:16","16:9","1:1","4:5"].map((r) => `<option value="${r}" ${state.aspectRatio===r?"selected":""}>${r}</option>`).join("")}
+                  </select>
+                  <button id="saveTemplateBtn" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs">Simpan ke Supabase</button>
+                </div>
+              </div>
+
+              <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${allTemplates.map((t) => {
+                  const isActive = state.style === t.name && state.aspectRatio === t.ratio;
+                  return `
+                    <div class="glass rounded-2xl p-4 flex flex-col justify-between gap-3 ${isActive ? "border-amber-400" : ""}">
+                      <div>
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs text-sky-400 font-semibold">${t.system ? "Preset Sistem" : "Template Tersimpan"}</span>
+                          ${isActive ? `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">AKTIF</span>` : ""}
+                        </div>
+                        <div class="font-bold text-sm mt-1">${t.name}</div>
+                        <div class="text-xs text-slate-400 mt-1">${t.category || t.name} • Rasio ${t.ratio} • ${t.resolution || "1080p"} • ${t.durationSec || 45}s</div>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <button
+                          data-apply-tpl="${t.name}"
+                          data-ratio="${t.ratio}"
+                          data-res="${t.resolution || "1080p"}"
+                          data-dur="${t.durationSec || 45}"
+                          data-lang="${t.language || "id"}"
+                          class="flex-1 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs"
+                        >
+                          Terapkan Preset
+                        </button>
+                        ${!t.system ? `<button data-del-tpl="${t.id}" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Hapus</button>` : ""}
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          `;
+        }
+
         case "Video Processing": {
           const hasActiveJobs = state.jobs.some((j) => ACTIVE_STATUSES.includes(j.status));
           return `
@@ -887,6 +1056,35 @@
         state.resolution = document.getElementById("resSel")?.value || "1080p";
         state.language = document.getElementById("langSel")?.value || "id";
         generateClips();
+      });
+
+      document.getElementById("saveTemplateBtn")?.addEventListener("click", () => {
+        saveTemplate({
+          name: document.getElementById("tplNameInput")?.value || "",
+          category: document.getElementById("tplCatSel")?.value || state.style,
+          ratio: document.getElementById("tplRatioSel")?.value || state.aspectRatio,
+          resolution: state.resolution,
+          durationSec: state.durationSec,
+          language: state.language
+        });
+      });
+
+      document.querySelectorAll("[data-apply-tpl]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.style = btn.dataset.applyTpl || state.style;
+          state.aspectRatio = btn.dataset.ratio || "9:16";
+          state.resolution = btn.dataset.res || "1080p";
+          state.durationSec = Number(btn.dataset.dur || 45);
+          state.language = btn.dataset.lang || "id";
+          notify(`Preset "${state.style}" diterapkan.`, "success");
+          render();
+        });
+      });
+
+      document.querySelectorAll("[data-del-tpl]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          deleteTemplate(btn.dataset.delTpl);
+        });
       });
 
       document.getElementById("cancelAllJobsBtn")?.addEventListener("click", () => {
