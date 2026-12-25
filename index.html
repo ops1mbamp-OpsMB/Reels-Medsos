@@ -3,1155 +3,280 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI VIRAL CLIPPER STUDIO UNLIMITED</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <title>Reels-Medsos — AI Viral Clipper Studio</title>
   <style>
     :root {
-      --bg-navy: #071124;
-      --panel-navy: #0d1d3b;
-      --electric-blue: #0ea5e9;
-      --accent-yellow: #facc15;
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #172033;
+      --border: #263248;
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
     }
+    * { box-sizing: border-box; }
     body {
-      background: radial-gradient(circle at top right, rgba(14, 165, 233, 0.14), transparent 45%), var(--bg-navy);
-      color: #f8fafc;
-      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
     }
-    .glass { background: rgba(13, 29, 59, 0.9); border: 1px solid rgba(56, 189, 248, 0.24); }
-    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
-    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .brand { font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 10px; }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+    }
+    .pill.ok { border-color: rgba(34,197,94,.5); color: #86efac; }
+    .pill.warn { border-color: rgba(245,158,11,.5); color: #fcd34d; }
+    .pill.err { border-color: rgba(239,68,68,.5); color: #fca5a5; }
+    nav { display: flex; gap: 8px; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    button.primary { background: var(--accent); color: #06121f; border-color: transparent; }
+    button.active { outline: 2px solid var(--accent); }
+    main { max-width: 1040px; margin: 20px auto; padding: 0 16px; display: grid; gap: 16px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    .hidden { display: none; }
+    pre {
+      margin: 10px 0 0;
+      padding: 12px;
+      border-radius: 8px;
+      background: #060a14;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      font-size: 12px;
+      overflow: auto;
+    }
+    .clip-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      margin-top: 8px;
+      font-size: 13px;
+    }
   </style>
 </head>
-<body class="min-h-screen scroll-thin">
-  <div id="app"></div>
+<body>
+  <header>
+    <div class="brand">
+      <span>Reels-Medsos Clipper</span>
+      <span id="backendStatus" class="pill warn">Backend: Mengecek...</span>
+      <span id="ffmpegStatus" class="pill warn">FFmpeg: -</span>
+    </div>
+    <nav>
+      <button id="tabStudio" class="active" onclick="switchTab('studio')">Studio</button>
+      <button id="tabConfig" onclick="switchTab('config')">Config</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="panelStudio" class="card">
+      <h2>AI Clipping &amp; Queue</h2>
+      <p>Gunakan backend lokal FastAPI di <code>http://127.0.0.1:8001</code> untuk render MP4 asli (membutuhkan FFmpeg). Jika FFmpeg masih <code>false</code>, antrean tetap bisa dicatat lokal.</p>
+      <div class="grid">
+        <div>
+          <label for="videoUrl">Sumber Video / Catatan Proyek</label>
+          <input id="videoUrl" type="text" placeholder="Contoh: Podcast Episode 12 atau URL video" />
+        </div>
+        <div>
+          <label for="clipDuration">Durasi Target Clip (detik)</label>
+          <select id="clipDuration">
+            <option value="30">30 detik (Reels / TikTok)</option>
+            <option value="45" selected>45 detik (Shorts / Reels)</option>
+            <option value="60">60 detik (Full Hook)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" onclick="addClipJob()">+ Tambah ke Antrean</button>
+        <button onclick="checkHealth()">Cek Ulang /health</button>
+      </div>
+      <div id="clipList"></div>
+    </section>
+
+    <section id="panelConfig" class="card hidden">
+      <h2>Config Backend FastAPI</h2>
+      <p>Alamat worker lokal default sudah diarahkan ke <code>http://127.0.0.1:8001</code> agar langsung cocok dengan server Uvicorn yang sedang aktif.</p>
+      <div class="grid">
+        <div>
+          <label for="backendUrlInput">Backend FastAPI URL</label>
+          <input id="backendUrlInput" type="text" value="http://127.0.0.1:8001" />
+        </div>
+        <div>
+          <label for="supabaseUrlInput">Supabase URL (Opsional)</label>
+          <input id="supabaseUrlInput" type="text" placeholder="https://xxxx.supabase.co" />
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" onclick="saveAndReconnect()">Simpan &amp; Hubungkan Ulang</button>
+        <button onclick="resetConfig()">Reset Default (8001)</button>
+      </div>
+      <pre id="healthOutput">Belum ada respons /health</pre>
+    </section>
+  </main>
 
   <script>
-    const MENUS = [
-      "Dashboard", "Buat Klip", "Project Saya", "Video Processing",
-      "AI Subtitle", "AI Thumbnail", "Template Editing", "Media Library",
-      "Download Center", "Riwayat Aktivitas", "Pengaturan Akun", "Admin Dashboard"
-    ];
+    const KEY_BACKEND = "reels_medsos_backend_url";
+    const KEY_SUPABASE = "reels_medsos_supabase_url";
+    const KEY_CLIPS = "reels_medsos_clips";
 
-    const STYLES = [
-      "Podcast Professional", "Cinematic", "Viral TikTok", "Motivational",
-      "News & Information", "Comedy", "Educational", "Storytelling",
-      "Business & Marketing", "Islamic Content"
-    ];
-
-    const BUCKETS = {
-      video: "rendered-clips",
-      srt: "subtitles",
-      thumbnail: "thumbnails",
-      source: "source-videos"
-    };
-
-    const ACTIVE_STATUSES = ["queued", "transcribing", "analyzing", "rendering"];
-
-    const state = {
-      activeMenu: "Dashboard",
-      sidebarOpen: false,
-      supabaseUrl: localStorage.getItem("amp_sb_url") || "",
-      supabaseAnonKey: localStorage.getItem("amp_sb_key") || "",
-      backendUrl: localStorage.getItem("amp_api_url") || "http://127.0.0.1:8000",
-      supabase: null,
-      session: null,
-      profile: null,
-      authMode: "login",
-      authEmail: "",
-      authPassword: "",
-      authName: "",
-      toast: null,
-      // Workspace & config
-      files: [],
-      sourceUrl: "",
-      clipCount: 5,
-      customClipCount: 8,
-      durationSec: 45,
-      customDurationSec: 75,
-      style: "Viral TikTok",
-      aspectRatio: "9:16",
-      resolution: "1080p",
-      language: "id",
-      // Data
-      projects: JSON.parse(localStorage.getItem("amp_local_projects") || "[]"),
-      jobs: JSON.parse(localStorage.getItem("amp_local_jobs") || "[]"),
-      clips: JSON.parse(localStorage.getItem("amp_local_clips") || "[]"),
-      logs: JSON.parse(localStorage.getItem("amp_local_logs") || "[]"),
-      templates: JSON.parse(localStorage.getItem("amp_local_templates") || "[]"),
-      adminUsers: [],
-      adminJobs: [],
-      signedCache: new Map(),
-      activeClipId: null,
-      subtitleText: "00:00,000 --> 00:05,000\nPoin utama yang jarang disadari banyak orang.",
-      thumbTitle: "RAHASIA EKSEKUSI CEPAT",
-      thumbSubtitle: "Wajib tonton sampai akhir",
-      realtimeChannel: null
-    };
-
-    function notify(msg, type = "info") {
-      state.toast = { msg, type };
-      render();
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => {
-        state.toast = null;
-        render();
-      }, 4000);
+    function getBackendUrl() {
+      return (localStorage.getItem(KEY_BACKEND) || "http://127.0.0.1:8001").replace(/\/+$/, "");
     }
 
-    function saveLocalState() {
-      localStorage.setItem("amp_local_projects", JSON.stringify(state.projects.slice(0, 100)));
-      localStorage.setItem("amp_local_jobs", JSON.stringify(state.jobs.slice(0, 100)));
-      localStorage.setItem("amp_local_clips", JSON.stringify(state.clips.slice(0, 200)));
-      localStorage.setItem("amp_local_logs", JSON.stringify(state.logs.slice(0, 100)));
-      localStorage.setItem("amp_local_templates", JSON.stringify(state.templates.slice(0, 200)));
+    function switchTab(tab) {
+      const isConfig = tab === "config";
+      document.getElementById("panelStudio").classList.toggle("hidden", isConfig);
+      document.getElementById("panelConfig").classList.toggle("hidden", !isConfig);
+      document.getElementById("tabStudio").classList.toggle("active", !isConfig);
+      document.getElementById("tabConfig").classList.toggle("active", isConfig);
     }
 
-    function formatBytes(bytes = 0) {
-      const n = Number(bytes || 0);
-      if (n < 1024) return `${n} B`;
-      if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
-      if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
-      return `${(n / 1073741824).toFixed(2)} GB`;
+    function loadConfigInputs() {
+      document.getElementById("backendUrlInput").value = getBackendUrl();
+      document.getElementById("supabaseUrlInput").value = localStorage.getItem(KEY_SUPABASE) || "";
     }
 
-    function extractYouTubeId(url = "") {
-      const match = String(url).match(
-        /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/
-      );
-      return match ? match[1] : null;
+    async function saveAndReconnect() {
+      const url = (document.getElementById("backendUrlInput").value || "http://127.0.0.1:8001").trim().replace(/\/+$/, "");
+      const supa = (document.getElementById("supabaseUrlInput").value || "").trim();
+      localStorage.setItem(KEY_BACKEND, url);
+      localStorage.setItem(KEY_SUPABASE, supa);
+      await checkHealth();
     }
 
-    function isAdmin() {
-      return state.profile?.role === "admin" && state.profile?.is_active !== false;
+    function resetConfig() {
+      localStorage.setItem(KEY_BACKEND, "http://127.0.0.1:8001");
+      loadConfigInputs();
+      checkHealth();
     }
 
-    function initSupabase() {
-      state.signedCache.clear();
-      if (!state.supabaseUrl || !state.supabaseAnonKey || !window.supabase) {
-        state.supabase = null;
-        return;
-      }
-      state.supabase = window.supabase.createClient(state.supabaseUrl, state.supabaseAnonKey, {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: true,
-          storageKey: "amp-clipper-auth-session"
-        }
-      });
-    }
+    async function checkHealth() {
+      const url = getBackendUrl();
+      const bPill = document.getElementById("backendStatus");
+      const fPill = document.getElementById("ffmpegStatus");
+      const out = document.getElementById("healthOutput");
 
-    async function getSignedUrl(bucket, path, { expiresInSec = 3600, download = false } = {}) {
-      if (!path) return null;
-      if (path.startsWith("blob:") || path.startsWith("http")) return path;
-      if (!state.supabase) return null;
-      const clean = path.replace(/^\/+/, "");
-      const key = `${bucket}::${clean}::${download || "view"}`;
-      const cached = state.signedCache.get(key);
-      if (cached && cached.exp - 60000 > Date.now()) return cached.url;
-      const opts = download ? { download: typeof download === "string" ? download : clean.split("/").pop() } : undefined;
-      const { data, error } = await state.supabase.storage.from(bucket).createSignedUrl(clean, expiresInSec, opts);
-      if (error) {
-        notify(`Signed URL gagal: ${error.message}`, "error");
-        return null;
-      }
-      state.signedCache.set(key, { url: data.signedUrl, exp: Date.now() + expiresInSec * 1000 });
-      return data.signedUrl;
-    }
+      bPill.className = "pill warn";
+      bPill.textContent = "Backend: Mengecek...";
 
-    function normalizeTemplateRow(row) {
-      const cfg = row.config_json || {};
-      return {
-        id: row.id,
-        name: row.name,
-        category: row.category || "Viral TikTok",
-        ratio: cfg.aspect_ratio || "9:16",
-        resolution: cfg.resolution || "1080p",
-        durationSec: cfg.target_duration_sec || 45,
-        language: cfg.language || "id",
-        system: Boolean(row.is_system),
-        user_id: row.user_id || null
-      };
-    }
-
-    async function refreshSupabaseData() {
-      if (!state.supabase || !state.session?.user) return;
-      const uid = state.session.user.id;
-      const { data: prof } = await state.supabase.from("profiles").select("*").eq("id", uid).single();
-      if (prof) state.profile = prof;
-
-      const [pRes, jRes, cRes, lRes, tRes] = await Promise.all([
-        state.supabase.from("projects").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
-        state.supabase.from("render_jobs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
-        state.supabase.from("clips").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
-        state.supabase.from("activity_logs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(40),
-        state.supabase.from("templates").select("*").order("created_at", { ascending: false }).limit(100)
-      ]);
-      if (!pRes.error) state.projects = pRes.data || [];
-      if (!jRes.error) state.jobs = jRes.data || [];
-      if (!cRes.error) state.clips = cRes.data || [];
-      if (!lRes.error) state.logs = lRes.data || [];
-      if (!tRes.error) {
-        state.templates = (tRes.data || []).map(normalizeTemplateRow);
-        saveLocalState();
-      }
-
-      if (isAdmin()) {
-        const [uRes, ajRes] = await Promise.all([
-          state.supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-          state.supabase.from("render_jobs").select("*").order("created_at", { ascending: false }).limit(150)
-        ]);
-        if (!uRes.error) state.adminUsers = uRes.data || [];
-        if (!ajRes.error) state.adminJobs = ajRes.data || [];
-      }
-
-      for (const clip of state.clips.slice(0, 12)) {
-        if (clip.video_storage_path) await getSignedUrl(BUCKETS.video, clip.video_storage_path);
-        if (clip.thumbnail_storage_path) await getSignedUrl(BUCKETS.thumbnail, clip.thumbnail_storage_path);
-      }
-      render();
-    }
-
-    function subscribeRealtime() {
-      if (state.realtimeChannel && state.supabase) {
-        state.supabase.removeChannel(state.realtimeChannel);
-        state.realtimeChannel = null;
-      }
-      if (!state.supabase || !state.session?.user) return;
-      const filter = isAdmin() ? undefined : `user_id=eq.${state.session.user.id}`;
-      state.realtimeChannel = state.supabase
-        .channel("clipper-realtime-jobs")
-        .on("postgres_changes", { event: "*", schema: "public", table: "render_jobs", ...(filter ? { filter } : {}) }, () => {
-          refreshSupabaseData().catch(() => {});
-        })
-        .subscribe();
-    }
-
-    async function bootAuth() {
-      initSupabase();
-      if (!state.supabase) return;
-      const { data } = await state.supabase.auth.getSession();
-      state.session = data.session || null;
-      if (state.session) {
-        await refreshSupabaseData();
-        subscribeRealtime();
-      }
-      state.supabase.auth.onAuthStateChange(async (_event, session) => {
-        state.session = session || null;
-        if (state.session) {
-          await refreshSupabaseData();
-          subscribeRealtime();
-        } else {
-          state.profile = null;
-          render();
-        }
-      });
-    }
-
-    async function handleAuthSubmit(e) {
-      e.preventDefault();
-      if (!state.supabase) {
-        notify("Isi Supabase URL & Anon Key di Pengaturan Akun untuk login nyata.", "warn");
-        return;
-      }
       try {
-        if (state.authMode === "login") {
-          const { error } = await state.supabase.auth.signInWithPassword({ email: state.authEmail, password: state.authPassword });
-          if (error) throw error;
-          notify("Login berhasil. Sesi aktif hingga logout manual.", "success");
-        } else if (state.authMode === "register") {
-          const { error } = await state.supabase.auth.signUp({
-            email: state.authEmail,
-            password: state.authPassword,
-            options: { data: { full_name: state.authName } }
-          });
-          if (error) throw error;
-          notify("Registrasi berhasil. Periksa email verifikasi jika aktif.", "success");
+        const res = await fetch(`${url}/health`, { cache: "no-store" });
+        const data = await res.json();
+        out.textContent = JSON.stringify(data, null, 2);
+
+        bPill.className = "pill ok";
+        bPill.textContent = `Backend: OK (${url.replace(/^https?:\/\//, "")})`;
+
+        if (data.ffmpeg_installed) {
+          fPill.className = "pill ok";
+          fPill.textContent = "FFmpeg: Terpasang";
         } else {
-          const { error } = await state.supabase.auth.resetPasswordForEmail(state.authEmail);
-          if (error) throw error;
-          notify("Link reset password terkirim.", "success");
+          fPill.className = "pill warn";
+          fPill.textContent = "FFmpeg: Belum ada";
         }
       } catch (err) {
-        notify(err.message, "error");
+        out.textContent = `Gagal terhubung ke ${url}/health\n${err.message}`;
+        bPill.className = "pill err";
+        bPill.textContent = "Backend: Offline";
+        fPill.className = "pill err";
+        fPill.textContent = "FFmpeg: -";
       }
     }
 
-    async function handleGoogleLogin() {
-      if (!state.supabase) return notify("Konfigurasi Supabase terlebih dahulu.", "warn");
-      const { error } = await state.supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: window.location.origin + window.location.pathname }
-      });
-      if (error) notify(error.message, "error");
-    }
-
-    async function handleLogout() {
-      if (state.supabase) await state.supabase.auth.signOut({ scope: "local" });
-      state.session = null;
-      state.profile = null;
-      state.signedCache.clear();
-      notify("Logout manual berhasil.", "info");
-      render();
-    }
-
-    function addLog(action, metadata = {}) {
-      state.logs.unshift({ id: Date.now(), action, metadata, created_at: new Date().toISOString() });
-      saveLocalState();
-    }
-
-    async function saveTemplate({ name, category, ratio, resolution, durationSec, language }) {
-      const cleanName = String(name || "").trim();
-      if (!cleanName) {
-        notify("Isi nama template terlebih dahulu.", "warn");
+    function renderClips() {
+      const clips = JSON.parse(localStorage.getItem(KEY_CLIPS) || "[]");
+      const box = document.getElementById("clipList");
+      if (!clips.length) {
+        box.innerHTML = `<p style="margin-top:12px;">Belum ada clip di antrean.</p>`;
         return;
       }
-
-      const payloadConfig = {
-        aspect_ratio: ratio || state.aspectRatio,
-        resolution: resolution || state.resolution,
-        target_duration_sec: Number(durationSec || state.durationSec || 45),
-        language: language || state.language
-      };
-
-      if (state.supabase && state.session?.user) {
-        const { data, error } = await state.supabase
-          .from("templates")
-          .insert({
-            user_id: state.session.user.id,
-            name: cleanName,
-            category: category || state.style,
-            is_system: false,
-            config_json: payloadConfig
-          })
-          .select("*")
-          .single();
-
-        if (error) {
-          notify(`Gagal simpan ke Supabase: ${error.message}`, "error");
-          return;
-        }
-        state.templates.unshift(normalizeTemplateRow(data));
-        saveLocalState();
-        addLog("SAVE_TEMPLATE_SUPABASE", { name: cleanName, ratio: payloadConfig.aspect_ratio });
-        notify(`Template "${cleanName}" tersimpan ke Supabase.`, "success");
-        render();
-        return;
-      }
-
-      state.templates.unshift({
-        id: `local-${Date.now()}`,
-        name: cleanName,
-        category: category || state.style,
-        ratio: payloadConfig.aspect_ratio,
-        resolution: payloadConfig.resolution,
-        durationSec: payloadConfig.target_duration_sec,
-        language: payloadConfig.language,
-        system: false
-      });
-      saveLocalState();
-      addLog("SAVE_TEMPLATE_LOCAL", { name: cleanName });
-      notify(`Template "${cleanName}" tersimpan (mode lokal).`, "success");
-      render();
-    }
-
-    async function deleteTemplate(templateId) {
-      const tpl = state.templates.find((t) => String(t.id) === String(templateId));
-      if (!tpl || tpl.system) return;
-
-      if (state.supabase && state.session?.user && !String(templateId).startsWith("local-")) {
-        const { error } = await state.supabase.from("templates").delete().eq("id", templateId);
-        if (error) {
-          notify(`Gagal hapus template: ${error.message}`, "error");
-          return;
-        }
-      }
-
-      state.templates = state.templates.filter((t) => String(t.id) !== String(templateId));
-      saveLocalState();
-      addLog("DELETE_TEMPLATE", { id: templateId, name: tpl.name });
-      notify(`Template "${tpl.name}" dihapus.`, "info");
-      render();
-    }
-
-    async function cancelJob(jobId) {
-      const job = state.jobs.find((j) => String(j.id) === String(jobId));
-      if (!job) return;
-
-      job.status = "cancelled";
-      job.progress = 0;
-      job.stage_message = "Dihentikan manual oleh user";
-      addLog("CANCEL_JOB", { job_id: jobId });
-      saveLocalState();
-
-      if (state.supabase && state.session?.user) {
-        const { error } = await state.supabase
-          .from("render_jobs")
-          .update({
-            status: "cancelled",
-            progress: 0,
-            stage_message: "Dihentikan manual oleh user"
-          })
-          .eq("id", jobId);
-
-        if (error) {
-          notify(`Gagal stop di Supabase: ${error.message}`, "error");
-          return;
-        }
-        await refreshSupabaseData();
-      }
-
-      notify(`Job ${String(jobId).slice(0, 8)} dihentikan.`, "info");
-      render();
-    }
-
-    async function cancelAllActiveJobs() {
-      const active = state.jobs.filter((j) => ACTIVE_STATUSES.includes(j.status));
-      if (!active.length) {
-        notify("Tidak ada job aktif yang perlu dihentikan.", "info");
-        return;
-      }
-
-      active.forEach((j) => {
-        j.status = "cancelled";
-        j.progress = 0;
-        j.stage_message = "Dihentikan manual oleh user";
-      });
-      addLog("CANCEL_ALL_JOBS", { count: active.length });
-      saveLocalState();
-
-      if (state.supabase && state.session?.user) {
-        const ids = active.map((j) => j.id);
-        const { error } = await state.supabase
-          .from("render_jobs")
-          .update({
-            status: "cancelled",
-            progress: 0,
-            stage_message: "Dihentikan manual oleh user"
-          })
-          .in("id", ids);
-
-        if (error) {
-          notify(`Gagal stop massal di Supabase: ${error.message}`, "error");
-          return;
-        }
-        await refreshSupabaseData();
-      }
-
-      notify(`${active.length} job aktif berhasil dihentikan.`, "success");
-      render();
-    }
-
-    async function generateClips() {
-      const targetClips = state.clipCount === "custom" ? Number(state.customClipCount || 5) : Number(state.clipCount);
-      const targetDur = state.durationSec === "custom" ? Number(state.customDurationSec || 45) : Number(state.durationSec);
-
-      if (!state.files.length && !state.sourceUrl.trim()) {
-        notify("Upload minimal 1 file video atau tempel URL sumber yang diizinkan.", "warn");
-        return;
-      }
-
-      const file = state.files[0] || null;
-      const projectId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
-      const jobId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + 1);
-      const title = file ? file.name : state.sourceUrl.trim();
-
-      const newProject = {
-        id: projectId,
-        title,
-        source_type: file ? "upload" : "url",
-        source_url: file ? null : state.sourceUrl.trim(),
-        source_size_bytes: file ? file.size : 0,
-        source_duration_sec: targetDur * targetClips,
-        status: "processing",
-        created_at: new Date().toISOString()
-      };
-
-      const newJob = {
-        id: jobId,
-        project_id: projectId,
-        status: "queued",
-        progress: 5,
-        stage_message: "Menyiapkan pemrosesan klip...",
-        created_at: new Date().toISOString()
-      };
-
-      state.projects.unshift(newProject);
-      state.jobs.unshift(newJob);
-      addLog("GENERATE_CLIPS", { title, targetClips, targetDur, style: state.style });
-      saveLocalState();
-      state.activeMenu = "Video Processing";
-      render();
-
-      if (state.supabase && state.session?.user && file) {
-        const sourceStoragePath = `${state.session.user.id}/${projectId}/${file.name}`;
-        const { error: upErr } = await state.supabase.storage.from(BUCKETS.source).upload(sourceStoragePath, file, { upsert: true });
-        if (upErr) notify(`Upload storage gagal (fallback lokal): ${upErr.message}`, "warn");
-
-        await state.supabase.from("projects").insert({
-          id: projectId,
-          user_id: state.session.user.id,
-          title,
-          source_type: "upload",
-          source_storage_path: sourceStoragePath,
-          source_size_bytes: file.size,
-          status: "processing"
-        });
-        await state.supabase.from("render_jobs").insert({
-          id: jobId,
-          project_id: projectId,
-          user_id: state.session.user.id,
-          clip_count: targetClips,
-          target_duration_sec: targetDur,
-          editing_style: state.style,
-          aspect_ratio: state.aspectRatio,
-          resolution: state.resolution,
-          language: state.language,
-          status: "queued",
-          progress: 10,
-          stage_message: "Menunggu worker backend FastAPI..."
-        });
-        notify("Job masuk antrean Supabase. Klik Stop / Cancel jika ingin membatalkan.", "info");
-        return;
-      }
-
-      const steps = [
-        [30, "transcribing", "Transkripsi audio & deteksi hook..."],
-        [65, "analyzing", "Analisis konteks & momen terbaik..."],
-        [90, "rendering", "Menyiapkan klip & thumbnail..."]
-      ];
-      for (const [prog, st, msg] of steps) {
-        if (newJob.status === "cancelled") return;
-        await new Promise((r) => setTimeout(r, 450));
-        if (newJob.status === "cancelled") return;
-        newJob.progress = prog;
-        newJob.status = st;
-        newJob.stage_message = msg;
-        render();
-      }
-
-      const blobUrl = file ? URL.createObjectURL(file) : null;
-      const generated = Array.from({ length: Math.min(targetClips, 6) }, (_, i) => ({
-        id: `${jobId}-${i + 1}`,
-        project_id: projectId,
-        job_id: jobId,
-        clip_index: i + 1,
-        title: `${state.style} Clip #${i + 1}`,
-        viral_score: 76 + ((i * 5) % 20),
-        duration_sec: targetDur,
-        aspect_ratio: state.aspectRatio,
-        resolution: state.resolution,
-        preview_url: blobUrl,
-        video_storage_path: blobUrl,
-        srt_text: `1\n00:00,000 --> 00:04,000\nHook pembuka ${state.style} #${i + 1}\n\n2\n00:04,000 --> 00:09,000\nPoin inti & kesimpulan.`,
-        created_at: new Date().toISOString()
-      }));
-
-      state.clips = [...generated, ...state.clips];
-      state.activeClipId = generated[0]?.id || null;
-      newJob.status = "completed";
-      newJob.progress = 100;
-      newJob.stage_message = "Selesai (siap preview & download)";
-      newProject.status = "completed";
-      saveLocalState();
-      notify(`${generated.length} klip siap di-preview & diunduh.`, "success");
-      render();
-    }
-
-    function downloadTextFile(filename, content, mime = "text/plain;charset=utf-8") {
-      const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    function generateThumbnailPng(format = "png") {
-      const canvas = document.createElement("canvas");
-      canvas.width = 1080;
-      canvas.height = 1920;
-      const ctx = canvas.getContext("2d");
-      const grad = ctx.createLinearGradient(0, 0, 0, 1920);
-      grad.addColorStop(0, "#071124");
-      grad.addColorStop(0.55, "#0d2957");
-      grad.addColorStop(1, "#020617");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 1080, 1920);
-
-      ctx.fillStyle = "#facc15";
-      ctx.fillRect(70, 560, 260, 14);
-      ctx.fillStyle = "#38bdf8";
-      ctx.font = "bold 42px sans-serif";
-      ctx.fillText(state.style.toUpperCase(), 70, 520);
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "900 84px sans-serif";
-      const words = (state.thumbTitle || "KLIP VIRAL").split(" ");
-      let line = "";
-      let y = 700;
-      for (const w of words) {
-        const test = line ? `${line} ${w}` : w;
-        if (ctx.measureText(test).width > 940) {
-          ctx.fillText(line, 70, y);
-          line = w;
-          y += 105;
-        } else {
-          line = test;
-        }
-      }
-      if (line) ctx.fillText(line, 70, y);
-
-      ctx.fillStyle = "#fde047";
-      ctx.font = "600 46px sans-serif";
-      ctx.fillText(state.thumbSubtitle || "", 70, y + 130);
-
-      const mime = format === "jpg" ? "image/jpeg" : "image/png";
-      const link = document.createElement("a");
-      link.download = `thumbnail-clipper.${format}`;
-      link.href = canvas.toDataURL(mime, 0.92);
-      link.click();
-      notify(`Thumbnail ${format.toUpperCase()} berhasil diunduh.`, "success");
-    }
-
-    function renderAuthScreen() {
-      return `
-        <div class="min-h-screen flex items-center justify-center p-4">
-          <div class="w-full max-w-md glass rounded-2xl p-6 space-y-4 shadow-2xl">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold uppercase tracking-wider text-sky-400">AMP Studio • PWA</span>
-              <span class="text-xs px-2 py-0.5 rounded bg-amber-400/20 text-amber-300">UNLIMITED</span>
-            </div>
-            <h1 class="text-xl font-extrabold text-amber-300">AI VIRAL CLIPPER STUDIO UNLIMITED</h1>
-            <p class="text-xs text-slate-300">Login sekali, sesi tersimpan persisten hingga logout manual. Tanpa Supabase aktif, Anda juga bisa masuk mode uji lokal.</p>
-            <form id="authForm" class="space-y-3">
-              ${state.authMode === "register" ? `<input id="authName" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Nama Lengkap" value="${state.authName}" required />` : ""}
-              <input id="authEmail" type="email" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Email" value="${state.authEmail}" required />
-              ${state.authMode !== "reset" ? `<input id="authPassword" type="password" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Password" value="${state.authPassword}" required />` : ""}
-              <button type="submit" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">
-                ${state.authMode === "login" ? "Masuk (Sesi Persisten)" : state.authMode === "register" ? "Daftar Akun" : "Kirim Reset Password"}
-              </button>
-            </form>
-            <button id="googleBtn" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm">Masuk dengan Google</button>
-            <button id="localDemoBtn" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 border border-sky-500/30 text-xs font-semibold">Lanjut Mode Uji Lokal (Tanpa Login)</button>
-            <div class="flex justify-between text-xs text-slate-300 pt-1">
-              <button id="toggleAuthMode" class="hover:text-sky-300">${state.authMode === "login" ? "Belum punya akun? Daftar" : "Sudah punya akun? Login"}</button>
-              <button id="resetModeBtn" class="hover:text-amber-300">Lupa password?</button>
-            </div>
+      box.innerHTML = clips.map((c, i) => `
+        <div class="clip-item">
+          <div>
+            <strong>${escapeHtml(c.title)}</strong>
+            <div style="color:var(--muted);font-size:12px;">Durasi: ${c.duration}s • ${c.createdAt}</div>
           </div>
+          <button onclick="removeClip(${i})">Hapus</button>
         </div>
-      `;
+      `).join("");
     }
 
-    function renderSourcePreview() {
-      if (state.files[0]) {
-        return `<video src="${URL.createObjectURL(state.files[0])}" controls playsinline class="w-full rounded-xl bg-black max-h-80"></video>`;
-      }
-      const ytId = extractYouTubeId(state.sourceUrl);
-      if (ytId) {
-        return `
-          <div class="space-y-2">
-            <iframe
-              src="https://www.youtube.com/embed/${ytId}"
-              class="w-full rounded-xl bg-black aspect-video"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen
-            ></iframe>
-            <div class="text-[11px] text-amber-300">Preview embed saja. Untuk potong & render MP4 otomatis, upload file video lokal atau hubungkan worker backend.</div>
-          </div>
-        `;
-      }
-      return `<div class="h-56 rounded-xl bg-slate-950/70 flex items-center justify-center text-xs text-slate-400 p-4 text-center">Preview muncul setelah upload video atau tempel URL YouTube valid</div>`;
+    function addClipJob() {
+      const input = document.getElementById("videoUrl");
+      const duration = document.getElementById("clipDuration").value;
+      const title = (input.value || "").trim() || "Clip Tanpa Judul";
+      const clips = JSON.parse(localStorage.getItem(KEY_CLIPS) || "[]");
+      clips.unshift({ title, duration, createdAt: new Date().toLocaleTimeString("id-ID") });
+      localStorage.setItem(KEY_CLIPS, JSON.stringify(clips));
+      input.value = "";
+      renderClips();
     }
 
-    function renderMainContent() {
-      const totalDur = state.projects.reduce((s, p) => s + Number(p.source_duration_sec || 0), 0);
-      const totalBytes = state.projects.reduce((s, p) => s + Number(p.source_size_bytes || 0), 0);
-      const activeJobs = state.jobs.filter((j) => ACTIVE_STATUSES.includes(j.status)).length;
-      const doneJobs = state.jobs.filter((j) => j.status === "completed").length;
-      const activeClip = state.clips.find((c) => c.id === state.activeClipId) || state.clips[0] || null;
-
-      if (state.activeMenu === "Admin Dashboard" && !isAdmin() && state.session) {
-        return `<div class="glass rounded-2xl p-6 text-rose-300 text-sm">Akses Admin Dashboard ditolak (role saat ini: ${state.profile?.role || "user"}).</div>`;
-      }
-
-      switch (state.activeMenu) {
-        case "Dashboard":
-          return `
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Total Video Diproses</div><div class="text-2xl font-bold text-sky-300 mt-1">${state.projects.length}</div></div>
-              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Total Klip Dihasilkan</div><div class="text-2xl font-bold text-amber-300 mt-1">${state.clips.length}</div></div>
-              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Total Durasi / Storage</div><div class="text-lg font-bold mt-1">${Math.round(totalDur)}s • ${formatBytes(totalBytes)}</div></div>
-              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Aktif / Selesai</div><div class="text-2xl font-bold mt-1">${activeJobs} / ${doneJobs}</div></div>
-            </div>
-            <div class="glass rounded-2xl p-5 mt-5 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <div class="text-xs text-sky-400 font-semibold">STATUS SERVER AI & INFRASTRUKTUR</div>
-                <div class="text-sm text-slate-200 mt-1">Supabase: <b>${state.supabase ? "Terhubung" : "Mode Lokal"}</b> • Worker API: <b>${state.backendUrl}</b></div>
-              </div>
-              <button data-goto="Buat Klip" class="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm">GENERATE CLIPS</button>
-            </div>
-          `;
-
-        case "Buat Klip":
-          return `
-            <div class="grid lg:grid-cols-3 gap-5">
-              <div class="lg:col-span-2 glass rounded-2xl p-5 space-y-4">
-                <h2 class="text-lg font-bold text-amber-300">Input Video & Pengaturan Klip</h2>
-                <label id="dropZone" class="block border-2 border-dashed border-sky-500/50 rounded-2xl p-6 text-center cursor-pointer hover:bg-sky-500/10">
-                  <div class="text-sm font-semibold text-sky-300">Drag & Drop atau Klik Upload Multi-Video (MP4, MOV, MKV, WEBM)</div>
-                  <div class="text-xs text-slate-400 mt-1">${state.files.length ? state.files.map((f) => f.name).join(", ") : "Belum ada file dipilih"}</div>
-                  <input id="videoInput" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm" multiple class="hidden" />
-                </label>
-                <input id="sourceUrlInput" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Tempel URL YouTube / FB / IG / TikTok (fallback upload manual jika diblokir)" value="${state.sourceUrl}" />
-                <div class="grid sm:grid-cols-3 gap-3">
-                  <div>
-                    <label class="text-xs text-slate-400">Jumlah Klip</label>
-                    <select id="clipCountSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      ${[3,5,10,20,30,"custom"].map((v) => `<option value="${v}" ${String(state.clipCount)===String(v)?"selected":""}>${v==="custom"?"Custom":v+" klip"}</option>`).join("")}
-                    </select>
-                  </div>
-                  <div>
-                    <label class="text-xs text-slate-400">Durasi Klip</label>
-                    <select id="durationSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      ${[15,30,45,60,90,120,"custom"].map((v) => `<option value="${v}" ${String(state.durationSec)===String(v)?"selected":""}>${v==="custom"?"Custom":v+" detik"}</option>`).join("")}
-                    </select>
-                  </div>
-                  <div>
-                    <label class="text-xs text-slate-400">Gaya Editing</label>
-                    <select id="styleSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      ${STYLES.map((s) => `<option value="${s}" ${state.style===s?"selected":""}>${s}</option>`).join("")}
-                    </select>
-                  </div>
-                </div>
-                <div class="grid sm:grid-cols-3 gap-3">
-                  <div>
-                    <label class="text-xs text-slate-400">Aspect Ratio</label>
-                    <select id="ratioSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      ${["9:16","16:9","1:1","4:5"].map((r) => `<option value="${r}" ${state.aspectRatio===r?"selected":""}>${r}</option>`).join("")}
-                    </select>
-                  </div>
-                  <div>
-                    <label class="text-xs text-slate-400">Resolusi Export</label>
-                    <select id="resSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      ${["720p","1080p","2K","4K"].map((r) => `<option value="${r}" ${state.resolution===r?"selected":""}>${r}</option>`).join("")}
-                    </select>
-                  </div>
-                  <div>
-                    <label class="text-xs text-slate-400">Bahasa Subtitle</label>
-                    <select id="langSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      <option value="id" ${state.language==="id"?"selected":""}>Indonesia</option>
-                      <option value="en" ${state.language==="en"?"selected":""}>English</option>
-                      <option value="auto" ${state.language==="auto"?"selected":""}>Auto Translate</option>
-                    </select>
-                  </div>
-                </div>
-                <button id="generateBtn" class="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm">GENERATE CLIPS</button>
-              </div>
-              <div class="glass rounded-2xl p-5 space-y-3">
-                <h3 class="font-bold text-sky-300">Preview Sumber</h3>
-                ${renderSourcePreview()}
-              </div>
-            </div>
-          `;
-
-        case "Template Editing": {
-          const systemPresets = STYLES.map((name, i) => ({
-            id: `sys-${i}`,
-            name,
-            category: name,
-            ratio: name === "Podcast Professional" ? "16:9" : "9:16",
-            resolution: "1080p",
-            durationSec: 45,
-            language: "id",
-            system: true
-          }));
-          const allTemplates = [
-            ...state.templates.filter((t) => !t.system),
-            ...systemPresets
-          ];
-          return `
-            <div class="space-y-5">
-              <div class="glass rounded-2xl p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 class="text-lg font-bold text-amber-300">Template Editing Interaktif</h2>
-                    <p class="text-xs text-slate-400">Preset aktif: <b>${state.style}</b> • Rasio <b>${state.aspectRatio}</b> • Resolusi <b>${state.resolution}</b> • Durasi <b>${state.durationSec}s</b></p>
-                  </div>
-                  <span class="text-xs px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 font-semibold">
-                    ${state.supabase && state.session ? "Sync: Supabase DB" : "Sync: Lokal"}
-                  </span>
-                </div>
-                <div class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <input id="tplNameInput" class="lg:col-span-2 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="Nama template baru (mis. Hook AMP Shorts)" />
-                  <select id="tplCatSel" class="p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                    ${STYLES.map((s) => `<option value="${s}" ${state.style===s?"selected":""}>${s}</option>`).join("")}
-                  </select>
-                  <select id="tplRatioSel" class="p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                    ${["9:16","16:9","1:1","4:5"].map((r) => `<option value="${r}" ${state.aspectRatio===r?"selected":""}>${r}</option>`).join("")}
-                  </select>
-                  <button id="saveTemplateBtn" class="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs">Simpan ke Supabase</button>
-                </div>
-              </div>
-
-              <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                ${allTemplates.map((t) => {
-                  const isActive = state.style === t.name && state.aspectRatio === t.ratio;
-                  return `
-                    <div class="glass rounded-2xl p-4 flex flex-col justify-between gap-3 ${isActive ? "border-amber-400" : ""}">
-                      <div>
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="text-xs text-sky-400 font-semibold">${t.system ? "Preset Sistem" : "Template Tersimpan"}</span>
-                          ${isActive ? `<span class="text-[11px] px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-bold">AKTIF</span>` : ""}
-                        </div>
-                        <div class="font-bold text-sm mt-1">${t.name}</div>
-                        <div class="text-xs text-slate-400 mt-1">${t.category || t.name} • Rasio ${t.ratio} • ${t.resolution || "1080p"} • ${t.durationSec || 45}s</div>
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <button
-                          data-apply-tpl="${t.name}"
-                          data-ratio="${t.ratio}"
-                          data-res="${t.resolution || "1080p"}"
-                          data-dur="${t.durationSec || 45}"
-                          data-lang="${t.language || "id"}"
-                          class="flex-1 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs"
-                        >
-                          Terapkan Preset
-                        </button>
-                        ${!t.system ? `<button data-del-tpl="${t.id}" class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Hapus</button>` : ""}
-                      </div>
-                    </div>
-                  `;
-                }).join("")}
-              </div>
-            </div>
-          `;
-        }
-
-        case "Video Processing": {
-          const hasActiveJobs = state.jobs.some((j) => ACTIVE_STATUSES.includes(j.status));
-          return `
-            <div class="glass rounded-2xl p-5 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-lg font-bold text-amber-300">Antrean Render & Progress Real-Time</h2>
-                ${hasActiveJobs ? `<button id="cancelAllJobsBtn" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Stop Semua Job Aktif</button>` : ""}
-              </div>
-              ${state.jobs.length ? state.jobs.map((j) => {
-                const isRunning = ACTIVE_STATUSES.includes(j.status);
-                const badgeColor =
-                  j.status === "completed" ? "text-emerald-300" :
-                  j.status === "cancelled" ? "text-rose-300" :
-                  j.status === "failed" ? "text-rose-400" : "text-sky-300";
-                return `
-                  <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-                      <b>Job ${String(j.id).slice(0,8)}</b>
-                      <div class="flex items-center gap-2">
-                        <span class="${badgeColor} uppercase text-xs font-bold">${j.status} (${j.progress}%)</span>
-                        ${isRunning ? `<button data-cancel-job="${j.id}" class="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs">Stop / Cancel</button>` : ""}
-                      </div>
-                    </div>
-                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-                      <div class="h-full ${j.status === "cancelled" ? "bg-rose-500" : "bg-sky-400"}" style="width:${j.progress}%"></div>
-                    </div>
-                    <div class="text-xs text-slate-400">${j.stage_message || ""}</div>
-                  </div>
-                `;
-              }).join("") : `<p class="text-sm text-slate-400">Belum ada job rendering.</p>`}
-            </div>
-          `;
-        }
-
-        case "AI Subtitle":
-          return `
-            <div class="glass rounded-2xl p-5 space-y-3">
-              <h2 class="text-lg font-bold text-amber-300">Editor Subtitle SRT / VTT</h2>
-              <textarea id="srtEditor" rows="10" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs">${state.subtitleText}</textarea>
-              <div class="flex gap-2">
-                <button id="dlSrtBtn" class="px-4 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Download SRT</button>
-                <button id="dlVttBtn" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs">Download VTT</button>
-              </div>
-            </div>
-          `;
-
-        case "AI Thumbnail":
-          return `
-            <div class="glass rounded-2xl p-5 space-y-3 max-w-xl">
-              <h2 class="text-lg font-bold text-amber-300">AI Thumbnail Generator</h2>
-              <input id="thumbTitleInput" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" value="${state.thumbTitle}" placeholder="Judul Thumbnail" />
-              <input id="thumbSubInput" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" value="${state.thumbSubtitle}" placeholder="Subjudul / Hook" />
-              <div class="flex gap-2">
-                <button id="dlPngBtn" class="px-4 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Download PNG</button>
-                <button id="dlJpgBtn" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs">Download JPG</button>
-              </div>
-            </div>
-          `;
-
-        case "Download Center":
-        case "Media Library":
-          return `
-            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-              ${state.clips.length ? state.clips.map((c) => {
-                const signedVid = state.signedCache.get(`${BUCKETS.video}::${(c.video_storage_path||"").replace(/^\/+/,"")}::view`)?.url || c.preview_url || "";
-                return `
-                  <div class="glass rounded-2xl p-4 space-y-3">
-                    <div class="flex justify-between items-center"><b class="text-sm truncate">${c.title}</b><span class="text-xs px-2 py-0.5 rounded bg-amber-400/20 text-amber-300">Score ${c.viral_score}</span></div>
-                    ${signedVid ? `<video src="${signedVid}" controls playsinline class="w-full rounded-xl bg-black max-h-64"></video>` : `<div class="h-44 rounded-xl bg-slate-950 flex items-center justify-center text-xs text-slate-500">Menunggu file MP4</div>`}
-                    <div class="flex flex-wrap gap-2 text-xs">
-                      ${signedVid ? `<a href="${signedVid}" download="${c.title}.mp4" class="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Download MP4</a>` : ""}
-                      <button data-srt-clip="${c.id}" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-sky-500/30">Download SRT</button>
-                    </div>
-                  </div>
-                `;
-              }).join("") : `<div class="glass rounded-2xl p-6 text-sm text-slate-400">Belum ada klip tersedia.</div>`}
-            </div>
-          `;
-
-        case "Pengaturan Akun":
-          return `
-            <div class="glass rounded-2xl p-5 space-y-4 max-w-2xl">
-              <h2 class="text-lg font-bold text-amber-300">Konfigurasi Supabase & Backend Worker</h2>
-              <input id="cfgSbUrl" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="VITE_SUPABASE_URL" value="${state.supabaseUrl}" />
-              <input id="cfgSbKey" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="VITE_SUPABASE_ANON_KEY" value="${state.supabaseAnonKey}" />
-              <input id="cfgApiUrl" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="Backend FastAPI URL" value="${state.backendUrl}" />
-              <button id="saveCfgBtn" class="px-5 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Simpan & Hubungkan Ulang</button>
-            </div>
-          `;
-
-        case "Admin Dashboard":
-          return `
-            <div class="glass rounded-2xl p-5 space-y-4">
-              <h2 class="text-lg font-bold text-amber-300">Admin Control Panel</h2>
-              <div class="grid grid-cols-3 gap-3 text-sm">
-                <div class="p-3 rounded-xl bg-slate-950">Total User: <b>${state.adminUsers.length}</b></div>
-                <div class="p-3 rounded-xl bg-slate-950">Total Jobs: <b>${state.adminJobs.length}</b></div>
-                <div class="p-3 rounded-xl bg-slate-950">Failed Jobs: <b>${state.adminJobs.filter(j=>j.status==="failed").length}</b></div>
-              </div>
-              <div class="space-y-2">
-                ${state.adminUsers.map((u) => `
-                  <div class="flex justify-between items-center p-3 rounded-xl bg-slate-950 text-xs">
-                    <span>${u.email} (${u.role})</span>
-                    <button data-toggle-user="${u.id}" data-active="${u.is_active}" class="px-3 py-1 rounded bg-sky-500 text-slate-950 font-bold">${u.is_active ? "Nonaktifkan" : "Aktifkan"}</button>
-                  </div>
-                `).join("")}
-              </div>
-            </div>
-          `;
-
-        case "Project Saya":
-          return `<div class="glass rounded-2xl p-5 space-y-2">${state.projects.map(p => `<div class="p-3 rounded-xl bg-slate-950 flex justify-between text-sm"><span>${p.title}</span><span class="text-sky-300">${p.status}</span></div>`).join("") || "Belum ada project."}</div>`;
-
-        case "Riwayat Aktivitas":
-          return `<div class="glass rounded-2xl p-5 space-y-2">${state.logs.map(l => `<div class="p-3 rounded-xl bg-slate-950 flex justify-between text-xs"><span>${l.action}</span><span class="text-slate-400">${new Date(l.created_at).toLocaleString("id-ID")}</span></div>`).join("") || "Belum ada aktivitas."}</div>`;
-
-        default:
-          return `<div class="glass rounded-2xl p-5 space-y-2"><h2 class="font-bold text-amber-300">${state.activeMenu}</h2><p class="text-sm text-slate-300">Preset aktif: <b>${state.style}</b> • Rasio <b>${state.aspectRatio}</b> • Resolusi <b>${state.resolution}</b>. Klip terpilih: <b>${activeClip?.title || "-"}</b>.</p></div>`;
-      }
+    function removeClip(index) {
+      const clips = JSON.parse(localStorage.getItem(KEY_CLIPS) || "[]");
+      clips.splice(index, 1);
+      localStorage.setItem(KEY_CLIPS, JSON.stringify(clips));
+      renderClips();
     }
 
-    function render() {
-      const root = document.getElementById("app");
-      const showGate = Boolean(state.supabase && !state.session);
-      if (showGate) {
-        root.innerHTML = `${state.toast ? `<div class="fixed top-4 right-4 z-50 px-4 py-3 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs shadow-xl">${state.toast.msg}</div>` : ""}${renderAuthScreen()}`;
-      } else {
-        root.innerHTML = `
-          ${state.toast ? `<div class="fixed top-4 right-4 z-50 px-4 py-3 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs shadow-xl">${state.toast.msg}</div>` : ""}
-          <div class="min-h-screen flex">
-            <aside class="${state.sidebarOpen ? "fixed inset-y-0 left-0 z-40" : "hidden"} md:block w-64 glass border-r border-sky-500/20 p-4 space-y-2">
-              <div class="text-sm font-extrabold text-amber-300 px-2 pb-2 border-b border-slate-800">CLIPPER UNLIMITED</div>
-              <nav class="space-y-1">
-                ${MENUS.map((m) => `
-                  <button data-menu="${m}" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold ${state.activeMenu === m ? "bg-sky-500 text-slate-950" : "text-slate-300 hover:bg-slate-800/70"}">${m}</button>
-                `).join("")}
-              </nav>
-            </aside>
-            <div class="flex-1 flex flex-col min-w-0">
-              <header class="glass border-b border-sky-500/20 px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-30">
-                <div class="flex items-center gap-3">
-                  <button id="menuToggleBtn" class="md:hidden px-3 py-2 rounded-lg bg-slate-800 text-xs">Menu</button>
-                  <div>
-                    <div class="text-xs text-sky-400 font-bold">${state.activeMenu}</div>
-                    <div class="text-xs text-slate-300">${state.session?.user?.email || "Mode Uji Lokal"} ${isAdmin() ? "• ADMIN" : ""}</div>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2">
-                  <button data-goto="Pengaturan Akun" class="px-3 py-2 rounded-lg bg-slate-800 text-xs text-sky-300">Config</button>
-                  ${state.session ? `<button id="logoutBtn" class="px-3 py-2 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs">Logout</button>` : ""}
-                </div>
-              </header>
-              <main class="p-4 md:p-6 flex-1">${renderMainContent()}</main>
-            </div>
-          </div>
-        `;
-      }
-      bindEvents();
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
 
-    function bindEvents() {
-      document.getElementById("authForm")?.addEventListener("submit", (e) => {
-        state.authEmail = document.getElementById("authEmail")?.value || "";
-        state.authPassword = document.getElementById("authPassword")?.value || "";
-        state.authName = document.getElementById("authName")?.value || "";
-        handleAuthSubmit(e);
-      });
-      document.getElementById("googleBtn")?.addEventListener("click", handleGoogleLogin);
-      document.getElementById("localDemoBtn")?.addEventListener("click", () => {
-        state.supabaseUrl = "";
-        state.supabaseAnonKey = "";
-        state.supabase = null;
-        notify("Masuk Mode Uji Lokal.", "info");
-        render();
-      });
-      document.getElementById("toggleAuthMode")?.addEventListener("click", () => {
-        state.authMode = state.authMode === "login" ? "register" : "login";
-        render();
-      });
-      document.getElementById("resetModeBtn")?.addEventListener("click", () => {
-        state.authMode = "reset";
-        render();
-      });
-      document.getElementById("menuToggleBtn")?.addEventListener("click", () => {
-        state.sidebarOpen = !state.sidebarOpen;
-        render();
-      });
-      document.getElementById("logoutBtn")?.addEventListener("click", handleLogout);
-
-      document.querySelectorAll("[data-menu], [data-goto]").forEach((el) => {
-        el.addEventListener("click", async () => {
-          state.activeMenu = el.dataset.menu || el.dataset.goto;
-          state.sidebarOpen = false;
-          if (state.supabase && state.session) await refreshSupabaseData();
-          render();
-        });
-      });
-
-      document.getElementById("videoInput")?.addEventListener("change", (e) => {
-        state.files = Array.from(e.target.files || []);
-        render();
-      });
-      document.getElementById("sourceUrlInput")?.addEventListener("input", (e) => {
-        state.sourceUrl = e.target.value;
-        if (!state.files[0]) render();
-      });
-      const dz = document.getElementById("dropZone");
-      if (dz) {
-        dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("bg-sky-500/15"); });
-        dz.addEventListener("dragleave", () => dz.classList.remove("bg-sky-500/15"));
-        dz.addEventListener("drop", (e) => {
-          e.preventDefault();
-          state.files = Array.from(e.dataTransfer.files || []);
-          render();
-        });
-      }
-
-      document.getElementById("generateBtn")?.addEventListener("click", () => {
-        state.sourceUrl = document.getElementById("sourceUrlInput")?.value || "";
-        state.clipCount = document.getElementById("clipCountSel")?.value || 5;
-        state.durationSec = document.getElementById("durationSel")?.value || 45;
-        state.style = document.getElementById("styleSel")?.value || "Viral TikTok";
-        state.aspectRatio = document.getElementById("ratioSel")?.value || "9:16";
-        state.resolution = document.getElementById("resSel")?.value || "1080p";
-        state.language = document.getElementById("langSel")?.value || "id";
-        generateClips();
-      });
-
-      document.getElementById("saveTemplateBtn")?.addEventListener("click", () => {
-        saveTemplate({
-          name: document.getElementById("tplNameInput")?.value || "",
-          category: document.getElementById("tplCatSel")?.value || state.style,
-          ratio: document.getElementById("tplRatioSel")?.value || state.aspectRatio,
-          resolution: state.resolution,
-          durationSec: state.durationSec,
-          language: state.language
-        });
-      });
-
-      document.querySelectorAll("[data-apply-tpl]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          state.style = btn.dataset.applyTpl || state.style;
-          state.aspectRatio = btn.dataset.ratio || "9:16";
-          state.resolution = btn.dataset.res || "1080p";
-          state.durationSec = Number(btn.dataset.dur || 45);
-          state.language = btn.dataset.lang || "id";
-          notify(`Preset "${state.style}" diterapkan.`, "success");
-          render();
-        });
-      });
-
-      document.querySelectorAll("[data-del-tpl]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          deleteTemplate(btn.dataset.delTpl);
-        });
-      });
-
-      document.getElementById("cancelAllJobsBtn")?.addEventListener("click", () => {
-        cancelAllActiveJobs();
-      });
-
-      document.querySelectorAll("[data-cancel-job]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          cancelJob(btn.dataset.cancelJob);
-        });
-      });
-
-      document.getElementById("dlSrtBtn")?.addEventListener("click", () => {
-        state.subtitleText = document.getElementById("srtEditor")?.value || state.subtitleText;
-        downloadTextFile("subtitle-clip.srt", state.subtitleText);
-      });
-      document.getElementById("dlVttBtn")?.addEventListener("click", () => {
-        state.subtitleText = document.getElementById("srtEditor")?.value || state.subtitleText;
-        const vtt = "WEBVTT\n\n" + state.subtitleText.replace(/(\d{2}:\d{2}),(\d{3})/g, "$1.$2");
-        downloadTextFile("subtitle-clip.vtt", vtt);
-      });
-
-      document.getElementById("dlPngBtn")?.addEventListener("click", () => {
-        state.thumbTitle = document.getElementById("thumbTitleInput")?.value || "";
-        state.thumbSubtitle = document.getElementById("thumbSubInput")?.value || "";
-        generateThumbnailPng("png");
-      });
-      document.getElementById("dlJpgBtn")?.addEventListener("click", () => {
-        state.thumbTitle = document.getElementById("thumbTitleInput")?.value || "";
-        state.thumbSubtitle = document.getElementById("thumbSubInput")?.value || "";
-        generateThumbnailPng("jpg");
-      });
-
-      document.querySelectorAll("[data-srt-clip]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const clip = state.clips.find((c) => c.id === btn.dataset.srtClip);
-          if (clip) downloadTextFile(`${clip.title}.srt`, clip.srt_text || "");
-        });
-      });
-
-      document.getElementById("saveCfgBtn")?.addEventListener("click", async () => {
-        state.supabaseUrl = (document.getElementById("cfgSbUrl")?.value || "").trim();
-        state.supabaseAnonKey = (document.getElementById("cfgSbKey")?.value || "").trim();
-        state.backendUrl = (document.getElementById("cfgApiUrl")?.value || "http://127.0.0.1:8000").trim();
-        localStorage.setItem("amp_sb_url", state.supabaseUrl);
-        localStorage.setItem("amp_sb_key", state.supabaseAnonKey);
-        localStorage.setItem("amp_api_url", state.backendUrl);
-        await bootAuth();
-        notify("Konfigurasi disimpan.", "success");
-        render();
-      });
-
-      document.querySelectorAll("[data-toggle-user]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          if (!state.supabase) return;
-          const uid = btn.dataset.toggleUser;
-          const next = btn.dataset.active !== "true";
-          const { error } = await state.supabase.from("profiles").update({ is_active: next }).eq("id", uid);
-          if (error) return notify(error.message, "error");
-          await refreshSupabaseData();
-          notify("Status user diperbarui.", "success");
-        });
-      });
-    }
-
-    render();
-    bootAuth();
+    loadConfigInputs();
+    renderClips();
+    checkHealth();
   </script>
 </body>
 </html>
