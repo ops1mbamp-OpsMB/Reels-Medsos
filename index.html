@@ -1,2084 +1,828 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {
-  LayoutDashboard,
-  Scissors,
-  FolderKanban,
-  Cpu,
-  Subtitles,
-  Image as ImageIcon,
-  Palette,
-  Film,
-  Download,
-  History,
-  Settings,
-  ShieldCheck,
-  UploadCloud,
-  Link2,
-  Play,
-  Pause,
-  Sparkles,
-  CheckCircle2,
-  AlertCircle,
-  Trash2,
-  Search,
-  Filter,
-  Menu,
-  X,
-  Zap,
-  Flame,
-  Clock,
-  HardDrive,
-  Server,
-  Activity,
-  ChevronRight,
-  Copy,
-  RefreshCw,
-  Sliders,
-  Type,
-  Volume2,
-  Maximize2,
-  FileCode,
-  Users,
-  Database,
-  Lock,
-  LogOut,
-  Plus,
-  Edit3,
-  Check,
-  Info,
-  Award,
-  Share2,
-  DownloadCloud
-} from 'lucide-react';
-
-// ============================================================================
-// CONSTANTS & PRESETS
-// ============================================================================
-
-const EDITING_STYLES = [
-  { id: 'podcast', name: 'Podcast Professional', desc: 'Fokus pembicara, cut dinamis & subtitle bersih', color: 'from-blue-600 to-cyan-500', badge: 'Populer' },
-  { id: 'cinematic', name: 'Cinematic', desc: 'Color grading film, transisi halus & BGM dramatis', color: 'from-indigo-600 to-purple-500', badge: 'Pro' },
-  { id: 'tiktok', name: 'Viral TikTok', desc: 'Hook cepat, pop-up subtitle kuning & emoji otomatis', color: 'from-yellow-500 to-orange-500', badge: 'Trending' },
-  { id: 'motivational', name: 'Motivational', desc: 'Musik inspiratif, zoom dramatis & bold typography', color: 'from-amber-500 to-red-500', badge: 'High Retention' },
-  { id: 'news', name: 'News & Information', desc: 'Layout rapi, lower-third informatif & audio jernih', color: 'from-sky-500 to-blue-700', badge: 'Kredibel' },
-  { id: 'comedy', name: 'Comedy', desc: 'Zoom punchline, sound effect ringan & tempo cepat', color: 'from-emerald-500 to-teal-500', badge: 'Fun' },
-  { id: 'educational', name: 'Educational', desc: 'Highlight poin penting, tempo jelas & mudah dipahami', color: 'from-cyan-500 to-blue-600', badge: 'Edukasi' },
-  { id: 'storytelling', name: 'Storytelling', desc: 'Alur emosional, pacing natural & musik latar lembut', color: 'from-violet-600 to-fuchsia-500', badge: 'Engaging' },
-  { id: 'business', name: 'Business & Marketing', desc: 'Konversi tinggi, CTA jelas & visual profesional', color: 'from-blue-700 to-indigo-600', badge: 'Bisnis' },
-  { id: 'islamic', name: 'Islamic Content', desc: 'Tampilan tenang, subtitle elegan & audio bersih', color: 'from-emerald-600 to-green-700', badge: 'Dakwah' }
-];
-
-const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'create', label: 'Buat Klip', icon: Scissors, highlight: true },
-  { id: 'projects', label: 'Project Saya', icon: FolderKanban },
-  { id: 'processing', label: 'Video Processing', icon: Cpu },
-  { id: 'subtitle', label: 'AI Subtitle', icon: Subtitles },
-  { id: 'thumbnail', label: 'AI Thumbnail', icon: ImageIcon },
-  { id: 'templates', label: 'Template Editing', icon: Palette },
-  { id: 'library', label: 'Media Library', icon: Film },
-  { id: 'download', label: 'Download Center', icon: Download },
-  { id: 'history', label: 'Riwayat Aktivitas', icon: History },
-  { id: 'settings', label: 'Pengaturan Akun', icon: Settings },
-  { id: 'admin', label: 'Admin Dashboard', icon: ShieldCheck }
-];
-
-const INITIAL_ENHANCEMENTS = {
-  smartAutoCrop: true,
-  autoReframe: true,
-  faceTracking: true,
-  speakerTracking: true,
-  autoZoom: true,
-  noiseReduction: true,
-  audioEnhancement: true,
-  colorCorrection: true,
-  autoBgm: false,
-  openingHook: true,
-  closingEffect: true
-};
-
-const SAMPLE_HOOKS = [
-  'Rahasia yang jarang orang tahu tentang ini...',
-  'Stop lakukan kesalahan ini kalau mau berkembang!',
-  'Momen paling mengejutkan di menit pertama!',
-  'Ternyata jawabannya sesederhana ini...',
-  'Tonton sampai habis, poin terakhir paling penting!'
-];
-
-const SAMPLE_HASHTAGS = [
-  '#FYP #ViralIndonesia #Shorts #Reels #TikTokID #Edukasi',
-  '#PodcastIndonesia #Inspirasi #Motivasi #KontenKreatif',
-  '#BisnisDigital #TipsSukses #LearnOnTikTok #Trending'
-];
-
-const formatTime = (sec) => {
-  if (!sec || isNaN(sec)) return '00:00';
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-};
-
-const formatDurationLabel = (sec) => {
-  if (sec < 60) return `${sec} detik`;
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return s === 0 ? `${m} menit` : `${m}m ${s}d`;
-};
-
-const generateSRT = (segments) => {
-  const toSrtTime = (s) => {
-    const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
-    const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-    const secs = String(Math.floor(s % 60)).padStart(2, '0');
-    const ms = String(Math.floor((s % 1) * 1000)).padStart(3, '0');
-    return `${hrs}:${mins}:${secs},${ms}`;
-  };
-  return segments
-    .map((seg, i) => `${i + 1}\n${toSrtTime(seg.start)} --> ${toSrtTime(seg.end)}\n${seg.text}\n`)
-    .join('\n');
-};
-
-const generateVTT = (segments) => {
-  const toVttTime = (s) => {
-    const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
-    const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-    const secs = String(Math.floor(s % 60)).padStart(2, '0');
-    const ms = String(Math.floor((s % 1) * 1000)).padStart(3, '0');
-    return `${hrs}:${mins}:${secs}.${ms}`;
-  };
-  return 'WEBVTT\n\n' + segments
-    .map((seg) => `${toVttTime(seg.start)} --> ${toVttTime(seg.end)}\n${seg.text}\n`)
-    .join('\n');
-};
-
-// ============================================================================
-// MAIN APPLICATION COMPONENT
-// ============================================================================
-
-export default function App() {
-  // Navigation & UI State
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [toasts, setToasts] = useState([]);
-
-  // User & Auth State
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('avc_user');
-      return saved ? JSON.parse(saved) : { name: 'Creator Studio', email: 'creator@aiviralclipper.id', role: 'Admin', persistent: true };
-    } catch {
-      return { name: 'Creator Studio', email: 'creator@aiviralclipper.id', role: 'Admin', persistent: true };
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI VIRAL CLIPPER STUDIO UNLIMITED</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg-navy: #071124;
+      --panel-navy: #0d1d3b;
+      --electric-blue: #0ea5e9;
+      --accent-yellow: #facc15;
     }
-  });
-  const [backendConfig, setBackendConfig] = useState({
-    supabaseUrl: 'https://your-project.supabase.co',
-    supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-    ffmpegEndpoint: 'https://api.your-domain.com/v1/render',
-    whisperModel: 'whisper-large-v3',
-    llmModel: 'gemini-2.5-flash'
-  });
-
-  // Video & Upload State (Real Browser Files)
-  const [uploadedVideos, setUploadedVideos] = useState([]); // { id, name, size, duration, url, file, type, sourceType }
-  const [selectedVideoId, setSelectedVideoId] = useState(null);
-  const [urlInput, setUrlInput] = useState('');
-  const [detectedPlatform, setDetectedPlatform] = useState(null);
-  const [isDragging, setIsDragging] = useState(false);
-
-  // Clip Generation Settings
-  const [clipCount, setClipCount] = useState(5);
-  const [customClipCount, setCustomClipCount] = useState('');
-  const [clipDuration, setClipDuration] = useState(30);
-  const [customDuration, setCustomDuration] = useState('');
-  const [selectedStyle, setSelectedStyle] = useState('tiktok');
-  const [enhancements, setEnhancements] = useState(INITIAL_ENHANCEMENTS);
-
-  // Projects, Clips & Processing Queue
-  const [projects, setProjects] = useState(() => {
-    try {
-      const saved = localStorage.getItem('avc_projects');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
+    body {
+      background: radial-gradient(circle at top right, rgba(14, 165, 233, 0.14), transparent 45%), var(--bg-navy);
+      color: #f8fafc;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
     }
-  });
-  const [processingQueue, setProcessingQueue] = useState([]);
-  const [searchProject, setSearchProject] = useState('');
-  const [filterProjectStatus, setFilterProjectStatus] = useState('ALL');
-  const [activeClipId, setActiveClipId] = useState(null);
+    .glass { background: rgba(13, 29, 59, 0.9); border: 1px solid rgba(56, 189, 248, 0.24); }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen scroll-thin">
+  <div id="app"></div>
 
-  // Subtitle Studio State
-  const [subtitleLang, setSubtitleLang] = useState('id');
-  const [autoTranslate, setAutoTranslate] = useState(false);
-  const [emojiEnabled, setEmojiEnabled] = useState(true);
-  const [subtitleStyle, setSubtitleStyle] = useState({
-    font: 'Inter',
-    color: '#FACC15',
-    bgColor: 'rgba(11, 17, 32, 0.78)',
-    size: 28,
-    position: 'bottom',
-    animation: 'pop'
-  });
-  const [subtitlesMap, setSubtitlesMap] = useState({}); // clipId -> segments[]
-
-  // Thumbnail Generator State
-  const [thumbConfig, setThumbConfig] = useState({
-    title: 'RAHASIA BESAR INI!',
-    subtitle: 'Wajib Tonton Sampai Habis',
-    aspect: '9:16',
-    bgEffect: 'gradient',
-    textColor: '#FACC15',
-    strokeColor: '#000000',
-    fontSize: 44
-  });
-  const thumbCanvasRef = useRef(null);
-  const thumbVideoRef = useRef(null);
-  const [capturedFrameUrl, setCapturedFrameUrl] = useState(null);
-
-  // Export & Download State
-  const [exportResolution, setExportResolution] = useState('1080p');
-  const [exportAspect, setExportAspect] = useState('9:16');
-  const [exportingClipId, setExportingClipId] = useState(null);
-  const [exportProgress, setExportProgress] = useState(0);
-
-  // Custom Templates
-  const [customTemplates, setCustomTemplates] = useState([]);
-  const [newTemplateName, setNewTemplateName] = useState('');
-
-  // Activity Log
-  const [activityLogs, setActivityLogs] = useState(() => [
-    { id: 1, action: 'Sistem AI Viral Clipper Studio Unlimited siap digunakan', time: new Date().toLocaleTimeString('id-ID'), type: 'info' }
-  ]);
-
-  // Helper: Toast Notification
-  const addToast = (message, type = 'success') => {
-    const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3500);
-  };
-
-  // Helper: Log Activity
-  const logActivity = (action, type = 'info') => {
-    setActivityLogs((prev) => [
-      { id: Date.now() + Math.random(), action, time: new Date().toLocaleTimeString('id-ID'), type },
-      ...prev.slice(0, 49)
-    ]);
-  };
-
-  // Persist Projects metadata safely
-  useEffect(() => {
-    try {
-      const serializable = projects.map((p) => ({
-        ...p,
-        clips: p.clips.map((c) => ({ ...c, videoUrl: c.videoUrl?.startsWith('blob:') ? null : c.videoUrl }))
-      }));
-      localStorage.setItem('avc_projects', JSON.stringify(serializable));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [projects]);
-
-  // Detect URL Platform
-  useEffect(() => {
-    if (!urlInput.trim()) {
-      setDetectedPlatform(null);
-      return;
-    }
-    const lower = urlInput.toLowerCase();
-    if (lower.includes('youtube.com') || lower.includes('youtu.be')) setDetectedPlatform('YouTube');
-    else if (lower.includes('tiktok.com')) setDetectedPlatform('TikTok');
-    else if (lower.includes('instagram.com')) setDetectedPlatform('Instagram');
-    else if (lower.includes('facebook.com') || lower.includes('fb.watch')) setDetectedPlatform('Facebook');
-    else setDetectedPlatform('Direct URL');
-  }, [urlInput]);
-
-  // Derived lists
-  const allClips = useMemo(() => {
-    return projects.flatMap((p) =>
-      (p.clips || []).map((c) => ({
-        ...c,
-        projectName: p.title,
-        projectId: p.id,
-        liveVideoUrl: uploadedVideos.find((v) => v.id === p.sourceVideoId)?.url || c.videoUrl
-      }))
-    );
-  }, [projects, uploadedVideos]);
-
-  const activeClip = useMemo(() => {
-    return allClips.find((c) => c.id === activeClipId) || allClips[0] || null;
-  }, [allClips, activeClipId]);
-
-  const selectedVideo = useMemo(() => {
-    return uploadedVideos.find((v) => v.id === selectedVideoId) || uploadedVideos[0] || null;
-  }, [uploadedVideos, selectedVideoId]);
-
-  // KPI Metrics
-  const kpis = useMemo(() => {
-    const totalVideos = uploadedVideos.length + projects.length;
-    const totalClips = allClips.length;
-    const totalDuration = allClips.reduce((acc, c) => acc + (c.duration || 0), 0);
-    const activeProjects = processingQueue.filter((q) => q.status === 'processing').length;
-    const completedProjects = projects.filter((p) => p.status === 'Selesai').length;
-    const storageBytes = uploadedVideos.reduce((acc, v) => acc + (v.size || 0), 0);
-    const storageMB = (storageBytes / (1024 * 1024)).toFixed(1);
-    return { totalVideos, totalClips, totalDuration, activeProjects, completedProjects, storageMB };
-  }, [uploadedVideos, projects, allClips, processingQueue]);
-
-  // ============================================================================
-  // VIDEO UPLOAD & URL HANDLING
-  // ============================================================================
-
-  const handleFilesSelected = (fileList) => {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-
-    files.forEach((file) => {
-      if (!file.type.startsWith('video/') && !/\.(mp4|mov|mkv|webm)$/i.test(file.name)) {
-        addToast(`Format tidak didukung: ${file.name}`, 'error');
-        return;
-      }
-      const objectUrl = URL.createObjectURL(file);
-      const vidEl = document.createElement('video');
-      vidEl.preload = 'metadata';
-      vidEl.src = objectUrl;
-      const vidId = 'vid_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
-
-      vidEl.onloadedmetadata = () => {
-        const newVid = {
-          id: vidId,
-          name: file.name,
-          size: file.size,
-          duration: Math.max(5, Math.floor(vidEl.duration || 60)),
-          width: vidEl.videoWidth || 1280,
-          height: vidEl.videoHeight || 720,
-          url: objectUrl,
-          file,
-          type: file.type || 'video/mp4',
-          sourceType: 'upload',
-          uploadedAt: new Date().toLocaleString('id-ID')
-        };
-        setUploadedVideos((prev) => [newVid, ...prev]);
-        setSelectedVideoId(vidId);
-        addToast(`Video "${file.name}" berhasil diunggah (${formatTime(newVid.duration)})`, 'success');
-        logActivity(`Upload video: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`, 'upload');
-      };
-
-      vidEl.onerror = () => {
-        const newVid = {
-          id: vidId,
-          name: file.name,
-          size: file.size,
-          duration: 60,
-          width: 1280,
-          height: 720,
-          url: objectUrl,
-          file,
-          type: file.type || 'video/mp4',
-          sourceType: 'upload',
-          uploadedAt: new Date().toLocaleString('id-ID')
-        };
-        setUploadedVideos((prev) => [newVid, ...prev]);
-        setSelectedVideoId(vidId);
-        addToast(`Video "${file.name}" ditambahkan ke antrean.`, 'success');
-      };
-    });
-  };
-
-  const handleAddUrlSource = () => {
-    if (!urlInput.trim()) {
-      addToast('Masukkan URL video terlebih dahulu', 'error');
-      return;
-    }
-    const vidId = 'url_' + Date.now();
-    const label = `${detectedPlatform || 'Video'} - ${urlInput.slice(0, 38)}...`;
-    const newVid = {
-      id: vidId,
-      name: label,
-      size: 0,
-      duration: 180,
-      width: 1920,
-      height: 1080,
-      url: urlInput.trim(),
-      file: null,
-      type: 'url',
-      sourceType: detectedPlatform || 'URL',
-      uploadedAt: new Date().toLocaleString('id-ID')
-    };
-    setUploadedVideos((prev) => [newVid, ...prev]);
-    setSelectedVideoId(vidId);
-    setUrlInput('');
-    addToast(`Sumber ${detectedPlatform || 'URL'} ditambahkan. Untuk pemrosesan MP4 langsung di browser, gunakan file upload.`, 'info');
-    logActivity(`Tambah sumber URL (${detectedPlatform}): ${label}`, 'upload');
-  };
-
-  // ============================================================================
-  // AI SMART CLIPPING ENGINE (WORKFLOW & REAL QUEUE)
-  // ============================================================================
-
-  const handleGenerateClips = () => {
-    const source = selectedVideo;
-    if (!source) {
-      addToast('Silakan upload video atau tempel URL terlebih dahulu!', 'error');
-      return;
-    }
-
-    const finalCount = Math.max(1, Math.min(30, parseInt(customClipCount || clipCount, 10) || 5));
-    const finalDur = Math.max(10, Math.min(180, parseInt(customDuration || clipDuration, 10) || 30));
-    const styleObj = EDITING_STYLES.find((s) => s.id === selectedStyle) || EDITING_STYLES[2];
-
-    const projectId = 'prj_' + Date.now();
-    const jobId = 'job_' + Date.now();
-
-    const steps = [
-      'Menganalisis keseluruhan isi video & emosi',
-      'Transkripsi audio otomatis (Whisper Engine)',
-      'Mendeteksi momen paling menarik & hook',
-      'Smart Auto Crop & Face Tracking',
-      'Sinkronisasi subtitle kata-per-kata',
-      'Finalisasi rendering & Viral Score'
+  <script>
+    const MENUS = [
+      "Dashboard", "Buat Klip", "Project Saya", "Video Processing",
+      "AI Subtitle", "AI Thumbnail", "Template Editing", "Media Library",
+      "Download Center", "Riwayat Aktivitas", "Pengaturan Akun", "Admin Dashboard"
     ];
 
-    const newJob = {
-      id: jobId,
-      projectId,
-      title: source.name,
-      progress: 8,
-      currentStep: steps[0],
-      stepIndex: 0,
-      status: 'processing',
-      clipCount: finalCount,
-      clipDuration: finalDur,
-      styleName: styleObj.name,
-      startedAt: new Date().toLocaleTimeString('id-ID')
+    const STYLES = [
+      "Podcast Professional", "Cinematic", "Viral TikTok", "Motivational",
+      "News & Information", "Comedy", "Educational", "Storytelling",
+      "Business & Marketing", "Islamic Content"
+    ];
+
+    const BUCKETS = {
+      video: "rendered-clips",
+      srt: "subtitles",
+      thumbnail: "thumbnails",
+      source: "source-videos"
     };
 
-    setProcessingQueue((prev) => [newJob, ...prev]);
-    setActiveTab('processing');
-    addToast(`AI mulai memproses "${source.name}" menjadi ${finalCount} klip!`, 'info');
-    logActivity(`Mulai generate ${finalCount} klip (${finalDur}s) dari "${source.name}"`, 'process');
-
-    // Simulate step-by-step AI pipeline smoothly
-    let step = 0;
-    const interval = setInterval(() => {
-      step += 1;
-      const pct = Math.min(100, Math.round(((step + 1) / steps.length) * 100));
-
-      setProcessingQueue((prev) =>
-        prev.map((j) =>
-          j.id === jobId
-            ? {
-                ...j,
-                progress: pct,
-                stepIndex: Math.min(step, steps.length - 1),
-                currentStep: steps[Math.min(step, steps.length - 1)],
-                status: pct >= 100 ? 'completed' : 'processing'
-              }
-            : j
-        )
-      );
-
-      if (step >= steps.length) {
-        clearInterval(interval);
-
-        // Generate real time-sliced clips based on actual video duration
-        const totalDur = Math.max(finalDur, source.duration || 120);
-        const maxStart = Math.max(0, totalDur - finalDur);
-        const generatedClips = Array.from({ length: finalCount }).map((_, idx) => {
-          const startTime = finalCount === 1 ? 0 : Math.floor((idx / Math.max(1, finalCount - 1)) * maxStart);
-          const endTime = Math.min(totalDur, startTime + finalDur);
-          const clipId = `clip_${projectId}_${idx + 1}`;
-          const score = Math.min(98, 78 + ((idx * 7 + source.name.length) % 20));
-          const hook = SAMPLE_HOOKS[idx % SAMPLE_HOOKS.length];
-          const tags = SAMPLE_HASHTAGS[idx % SAMPLE_HASHTAGS.length];
-
-          // Default subtitle segments synced to clip duration
-          const defaultSubs = [
-            { id: 1, start: 0, end: Math.min(4, finalDur), text: hook },
-            { id: 2, start: Math.min(4, finalDur), end: Math.min(10, finalDur), text: `Poin penting #${idx + 1} dari pembahasan ini sangat menarik untuk disimak.` },
-            { id: 3, start: Math.min(10, finalDur), end: Math.min(18, finalDur), text: `Banyak orang melewatkan detail sederhana yang berdampak besar.` },
-            { id: 4, start: Math.min(18, finalDur), end: finalDur, text: `Menurut kamu gimana? Tulis pendapatmu di kolom komentar! 🔥` }
-          ].filter((s) => s.end > s.start);
-
-          setSubtitlesMap((prev) => ({ ...prev, [clipId]: defaultSubs }));
-
-          return {
-            id: clipId,
-            title: `Klip #${idx + 1} - ${styleObj.name}`,
-            startTime,
-            endTime,
-            duration: Math.max(5, endTime - startTime),
-            style: selectedStyle,
-            styleName: styleObj.name,
-            viralScore: score,
-            hook,
-            caption: `${hook} Simak pembahasan lengkapnya di klip ini. ${tags}`,
-            hashtags: tags,
-            cta: 'Simpan & share ke teman kamu yang butuh info ini!',
-            description: `Potongan otomatis dari "${source.name}" (${formatTime(startTime)} - ${formatTime(endTime)}) dengan gaya ${styleObj.name}.`,
-            aspectRatio: exportAspect,
-            resolution: exportResolution,
-            videoUrl: source.url,
-            isLocalBlob: source.sourceType === 'upload',
-            createdAt: new Date().toLocaleTimeString('id-ID')
-          };
-        });
-
-        const newProject = {
-          id: projectId,
-          title: source.name,
-          sourceVideoId: source.id,
-          sourceType: source.sourceType,
-          styleName: styleObj.name,
-          clipCount: finalCount,
-          clipDuration: finalDur,
-          status: 'Selesai',
-          createdAt: new Date().toLocaleString('id-ID'),
-          clips: generatedClips
-        };
-
-        setProjects((prev) => [newProject, ...prev]);
-        setActiveClipId(generatedClips[0]?.id || null);
-        addToast(`Berhasil! ${finalCount} klip siap di-preview dan di-download!`, 'success');
-        logActivity(`Selesai generate ${finalCount} klip untuk project "${source.name}"`, 'success');
-      }
-    }, 850);
-  };
-
-  // ============================================================================
-  // REAL CLIENT-SIDE VIDEO EXPORT (CANVAS + MEDIARECORDER)
-  // ============================================================================
-
-  const handleRealExportClip = async (clip) => {
-    const videoUrl = clip.liveVideoUrl || clip.videoUrl;
-    if (!videoUrl || !clip.isLocalBlob) {
-      addToast('Untuk export video nyata di browser, gunakan video yang diunggah (MP4/WebM/MOV). URL eksternal memerlukan backend FFmpeg.', 'info');
-      return;
-    }
-
-    setExportingClipId(clip.id);
-    setExportProgress(5);
-    addToast(`Memulai render "${clip.title}" (${exportAspect} • ${exportResolution})...`, 'info');
-
-    try {
-      const video = document.createElement('video');
-      video.src = videoUrl;
-      video.crossOrigin = 'anonymous';
-      video.muted = false;
-      video.playsInline = true;
-
-      await new Promise((resolve, reject) => {
-        video.onloadedmetadata = resolve;
-        video.onerror = () => reject(new Error('Gagal memuat sumber video.'));
-      });
-
-      const canvas = document.createElement('canvas');
-      let targetW = 720;
-      let targetH = 1280;
-      if (exportAspect === '16:9') { targetW = 1280; targetH = 720; }
-      else if (exportAspect === '1:1') { targetW = 1080; targetH = 1080; }
-      else if (exportAspect === '4:5') { targetW = 864; targetH = 1080; }
-
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext('2d');
-
-      const stream = canvas.captureStream(30);
-      try {
-        const audioStream = video.captureStream ? video.captureStream() : null;
-        if (audioStream) {
-          audioStream.getAudioTracks().forEach((track) => stream.addTrack(track));
-        }
-      } catch {
-        // Fallback video-only if browser blocks captureStream audio
-      }
-
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : MediaRecorder.isTypeSupported('video/webm')
-        ? 'video/webm'
-        : 'video/mp4';
-
-      const recorder = new MediaRecorder(stream, { mimeType });
-      const chunks = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunks.push(e.data);
-      };
-
-      const startAt = Math.min(clip.startTime || 0, Math.max(0, video.duration - 2));
-      const clipLen = Math.min(clip.duration || 10, 15, Math.max(3, video.duration - startAt)); // Cap browser real-time record to 15s for fast UX
-      const endAt = startAt + clipLen;
-
-      video.currentTime = startAt;
-      await new Promise((res) => { video.onseeked = res; });
-
-      const subs = subtitlesMap[clip.id] || [];
-
-      recorder.start();
-      await video.play();
-
-      const drawFrame = () => {
-        if (video.paused || video.ended || video.currentTime >= endAt) {
-          if (recorder.state !== 'inactive') recorder.stop();
-          video.pause();
-          return;
-        }
-
-        // Background fill
-        ctx.fillStyle = '#0B1120';
-        ctx.fillRect(0, 0, targetW, targetH);
-
-        // Smart cover crop
-        const vRatio = video.videoWidth / (video.videoHeight || 1);
-        const cRatio = targetW / targetH;
-        let dw = targetW, dh = targetH, dx = 0, dy = 0;
-        if (vRatio > cRatio) {
-          dh = targetH;
-          dw = targetH * vRatio;
-          dx = (targetW - dw) / 2;
-        } else {
-          dw = targetW;
-          dh = targetW / vRatio;
-          dy = (targetH - dh) / 2;
-        }
-        ctx.drawImage(video, dx, dy, dw, dh);
-
-        // Draw active subtitle
-        const relTime = video.currentTime - startAt;
-        const activeSub = subs.find((s) => relTime >= s.start && relTime <= s.end);
-        if (activeSub) {
-          ctx.font = `bold ${Math.round(targetW * 0.045)}px Inter, sans-serif`;
-          ctx.textAlign = 'center';
-          const text = emojiEnabled ? `${activeSub.text}` : activeSub.text.replace(/[\u{1F300}-\u{1FAFF}]/gu, '');
-          const metrics = ctx.measureText(text);
-          const boxW = Math.min(targetW - 60, metrics.width + 44);
-          const yPos = subtitleStyle.position === 'top' ? targetH * 0.15 : subtitleStyle.position === 'center' ? targetH * 0.5 : targetH * 0.82;
-
-          ctx.fillStyle = 'rgba(11, 17, 32, 0.78)';
-          ctx.fillRect((targetW - boxW) / 2, yPos - 38, boxW, 56);
-          ctx.fillStyle = subtitleStyle.color || '#FACC15';
-          ctx.fillText(text, targetW / 2, yPos, targetW - 80);
-        }
-
-        const pct = Math.min(99, Math.round(((video.currentTime - startAt) / clipLen) * 100));
-        setExportProgress(pct);
-        requestAnimationFrame(drawFrame);
-      };
-
-      drawFrame();
-
-      await new Promise((resolve) => {
-        recorder.onstop = resolve;
-      });
-
-      const blob = new Blob(chunks, { type: mimeType });
-      const dlUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = dlUrl;
-      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-      a.download = `${clip.title.replace(/[^a-zA-Z0-9]/g, '_')}_${exportAspect.replace(':', 'x')}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-
-      setExportProgress(100);
-      addToast(`Export selesai! File ${ext.toUpperCase()} telah diunduh tanpa watermark.`, 'success');
-      logActivity(`Download klip: ${clip.title} (${exportAspect} • ${exportResolution})`, 'download');
-    } catch (err) {
-      addToast(`Gagal export: ${err.message}`, 'error');
-    } finally {
-      setTimeout(() => {
-        setExportingClipId(null);
-        setExportProgress(0);
-      }, 600);
-    }
-  };
-
-  // ============================================================================
-  // AI THUMBNAIL CANVAS RENDERING
-  // ============================================================================
-
-  useEffect(() => {
-    if (activeTab !== 'thumbnail' || !thumbCanvasRef.current) return;
-    const canvas = thumbCanvasRef.current;
-    const ctx = canvas.getContext('2d');
-    const w = thumbConfig.aspect === '16:9' ? 640 : 405;
-    const h = thumbConfig.aspect === '16:9' ? 360 : 720;
-    canvas.width = w;
-    canvas.height = h;
-
-    const drawThumb = (imgObj) => {
-      // Background gradient
-      const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, '#0B1120');
-      grad.addColorStop(1, '#1E3A8A');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, h);
-
-      if (imgObj) {
-        const iRatio = imgObj.width / (imgObj.height || 1);
-        const cRatio = w / h;
-        let dw = w, dh = h, dx = 0, dy = 0;
-        if (iRatio > cRatio) {
-          dh = h; dw = h * iRatio; dx = (w - dw) / 2;
-        } else {
-          dw = w; dh = w / iRatio; dy = (h - dh) / 2;
-        }
-        ctx.drawImage(imgObj, dx, dy, dw, dh);
-        ctx.fillStyle = 'rgba(11, 17, 32, 0.35)';
-        ctx.fillRect(0, 0, w, h);
-      }
-
-      // Vignette at bottom
-      const vGrad = ctx.createLinearGradient(0, h * 0.45, 0, h);
-      vGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      vGrad.addColorStop(1, 'rgba(11, 17, 32, 0.92)');
-      ctx.fillStyle = vGrad;
-      ctx.fillRect(0, h * 0.45, w, h * 0.55);
-
-      // Top Badge
-      ctx.fillStyle = '#3B82F6';
-      ctx.fillRect(24, 24, 150, 32);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 14px Inter, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('AI PICK • VIRAL', 38, 45);
-
-      // Main Title
-      ctx.font = `900 ${thumbConfig.fontSize}px Inter, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = thumbConfig.strokeColor;
-      ctx.fillStyle = thumbConfig.textColor;
-
-      const words = thumbConfig.title.toUpperCase().split(' ');
-      let lines = [];
-      let cur = '';
-      words.forEach((word) => {
-        const test = cur ? `${cur} ${word}` : word;
-        if (ctx.measureText(test).width > w - 48) {
-          lines.push(cur);
-          cur = word;
-        } else {
-          cur = test;
-        }
-      });
-      if (cur) lines.push(cur);
-
-      lines.forEach((line, i) => {
-        const y = h - 110 - (lines.length - 1 - i) * (thumbConfig.fontSize + 8);
-        ctx.strokeText(line, w / 2, y);
-        ctx.fillText(line, w / 2, y);
-      });
-
-      // Subtitle
-      ctx.font = 'bold 20px Inter, sans-serif';
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(thumbConfig.subtitle, w / 2, h - 52);
+    const state = {
+      activeMenu: "Dashboard",
+      sidebarOpen: false,
+      supabaseUrl: localStorage.getItem("amp_sb_url") || "",
+      supabaseAnonKey: localStorage.getItem("amp_sb_key") || "",
+      backendUrl: localStorage.getItem("amp_api_url") || "http://127.0.0.1:8000",
+      supabase: null,
+      session: null,
+      profile: null,
+      authMode: "login",
+      authEmail: "",
+      authPassword: "",
+      authName: "",
+      toast: null,
+      // Workspace & config
+      files: [],
+      sourceUrl: "",
+      clipCount: 5,
+      customClipCount: 8,
+      durationSec: 45,
+      customDurationSec: 75,
+      style: "Viral TikTok",
+      aspectRatio: "9:16",
+      resolution: "1080p",
+      language: "id",
+      // Data
+      projects: JSON.parse(localStorage.getItem("amp_local_projects") || "[]"),
+      jobs: JSON.parse(localStorage.getItem("amp_local_jobs") || "[]"),
+      clips: JSON.parse(localStorage.getItem("amp_local_clips") || "[]"),
+      logs: JSON.parse(localStorage.getItem("amp_local_logs") || "[]"),
+      adminUsers: [],
+      adminJobs: [],
+      signedCache: new Map(),
+      activeClipId: null,
+      subtitleText: "00:00,000 --> 00:05,000\nPoin utama yang jarang disadari banyak orang.",
+      thumbTitle: "RAHASIA EKSEKUSI CEPAT",
+      thumbSubtitle: "Wajib tonton sampai akhir",
+      realtimeChannel: null
     };
 
-    if (capturedFrameUrl) {
-      const img = new Image();
-      img.onload = () => drawThumb(img);
-      img.src = capturedFrameUrl;
-    } else {
-      drawThumb(null);
+    function notify(msg, type = "info") {
+      state.toast = { msg, type };
+      render();
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        state.toast = null;
+        render();
+      }, 4000);
     }
-  }, [activeTab, thumbConfig, capturedFrameUrl]);
 
-  const handleCaptureFrame = () => {
-    const v = thumbVideoRef.current;
-    if (!v || !v.videoWidth) {
-      addToast('Putar atau muat video terlebih dahulu untuk mengambil frame.', 'error');
-      return;
+    function saveLocalState() {
+      localStorage.setItem("amp_local_projects", JSON.stringify(state.projects.slice(0, 100)));
+      localStorage.setItem("amp_local_jobs", JSON.stringify(state.jobs.slice(0, 100)));
+      localStorage.setItem("amp_local_clips", JSON.stringify(state.clips.slice(0, 200)));
+      localStorage.setItem("amp_local_logs", JSON.stringify(state.logs.slice(0, 100)));
     }
-    const c = document.createElement('canvas');
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    setCapturedFrameUrl(c.toDataURL('image/png'));
-    addToast('Frame video berhasil ditangkap ke Thumbnail!', 'success');
-  };
 
-  const handleDownloadThumbnail = (format = 'png') => {
-    const canvas = thumbCanvasRef.current;
-    if (!canvas) return;
-    const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
-    const url = canvas.toDataURL(mime, 0.95);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `thumbnail_viral_${Date.now()}.${format}`;
-    a.click();
-    addToast(`Thumbnail berhasil diunduh (${format.toUpperCase()})`, 'success');
-    logActivity(`Download AI Thumbnail (${format.toUpperCase()})`, 'download');
-  };
+    function formatBytes(bytes = 0) {
+      const n = Number(bytes || 0);
+      if (n < 1024) return `${n} B`;
+      if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+      if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
+      return `${(n / 1073741824).toFixed(2)} GB`;
+    }
 
-  // Download SRT / VTT
-  const handleDownloadSubtitle = (format) => {
-    if (!activeClip) return;
-    const segs = subtitlesMap[activeClip.id] || [];
-    const content = format === 'srt' ? generateSRT(segs) : generateVTT(segs);
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${activeClip.title.replace(/[^a-zA-Z0-9]/g, '_')}.${format}`;
-    a.click();
-    addToast(`Subtitle ${format.toUpperCase()} berhasil diunduh!`, 'success');
-  };
+    function isAdmin() {
+      return state.profile?.role === "admin" && state.profile?.is_active !== false;
+    }
 
-  // ============================================================================
-  // RENDER HELPERS
-  // ============================================================================
-
-  const renderSection = () => {
-    switch (activeTab) {
-      // ----------------------------------------------------------------------
-      // 1. DASHBOARD
-      // ----------------------------------------------------------------------
-      case 'dashboard':
-        return (
-          <div className="space-y-6">
-            {/* Hero Banner */}
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-900/80 via-[#111827] to-slate-900 border border-blue-500/30 p-6 md:p-8">
-              <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-2 max-w-2xl">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-yellow-400/15 border border-yellow-400/30 text-yellow-400 text-xs font-bold tracking-wide">
-                    <Zap className="w-3.5 h-3.5" /> UNLIMITED AI VIDEO ENGINE
-                  </div>
-                  <h1 className="text-2xl md:text-4xl font-extrabold text-white tracking-tight">
-                    AI VIRAL CLIPPER <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">STUDIO</span>
-                  </h1>
-                  <p className="text-slate-300 text-sm md:text-base">
-                    Ubah video panjang menjadi puluhan klip pendek siap tayang untuk YouTube Shorts, TikTok, Instagram Reels & Facebook Reels secara otomatis.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setActiveTab('create')}
-                  className="shrink-0 inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-slate-950 font-black text-base shadow-lg shadow-yellow-500/20 transition transform hover:-translate-y-0.5 cursor-pointer"
-                >
-                  <Scissors className="w-5 h-5" />
-                  BUAT KLIP SEKARANG
-                </button>
-              </div>
-              <div className="absolute -right-12 -top-12 w-64 h-64 bg-blue-500/15 rounded-full blur-3xl pointer-events-none" />
-            </div>
-
-            {/* KPI Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-              {[
-                { label: 'Total Video Diproses', value: kpis.totalVideos, icon: Film, color: 'text-blue-400' },
-                { label: 'Total Klip Dihasilkan', value: kpis.totalClips, icon: Scissors, color: 'text-yellow-400' },
-                { label: 'Total Durasi Klip', value: formatDurationLabel(kpis.totalDuration), icon: Clock, color: 'text-cyan-400' },
-                { label: 'Project Aktif', value: kpis.activeProjects, icon: Cpu, color: 'text-amber-400' },
-                { label: 'Project Selesai', value: kpis.completedProjects, icon: CheckCircle2, color: 'text-emerald-400' },
-                { label: 'Storage Terpakai', value: `${kpis.storageMB} MB`, icon: HardDrive, color: 'text-indigo-400' }
-              ].map((kpi, i) => {
-                const Icon = kpi.icon;
-                return (
-                  <div key={i} className="bg-[#111827] border border-slate-800 rounded-xl p-4 hover:border-blue-500/40 transition">
-                    <div className="flex items-center justify-between mb-2">
-                      <Icon className={`w-5 h-5 ${kpi.color}`} />
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-800 text-slate-400">LIVE</span>
-                    </div>
-                    <div className="text-2xl font-extrabold text-white">{kpi.value}</div>
-                    <div className="text-xs text-slate-400 mt-1">{kpi.label}</div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Status Server AI & Quick Workflow */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-[#111827] border border-slate-800 rounded-2xl p-6">
-                <h2 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-yellow-400" /> Alur Kerja Otomatis 1-Klik
-                </h2>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {[
-                    { step: '01', title: 'Upload / URL', desc: 'MP4, MOV, MKV, WEBM' },
-                    { step: '02', title: 'AI Analyze', desc: 'Whisper + Smart LLM' },
-                    { step: '03', title: 'Auto Edit', desc: 'Crop, Reframe & Sub' },
-                    { step: '04', title: 'Download', desc: 'MP4 / WebM HD' }
-                  ].map((item) => (
-                    <div key={item.step} className="bg-[#1E293B] border border-slate-700/70 rounded-xl p-4">
-                      <div className="text-xs font-black text-blue-400 mb-1">STEP {item.step}</div>
-                      <div className="font-bold text-white text-sm">{item.title}</div>
-                      <div className="text-xs text-slate-400 mt-1">{item.desc}</div>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-5 p-4 rounded-xl bg-blue-950/40 border border-blue-500/20 flex items-center justify-between flex-wrap gap-3">
-                  <div className="text-sm text-slate-200">
-                    <span className="font-bold text-yellow-400">Tanpa Batas Buatan:</span> Tidak ada batas project, klip, template, maupun download di aplikasi ini.
-                  </div>
-                  <button
-                    onClick={() => setActiveTab('settings')}
-                    className="text-xs font-bold text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer"
-                  >
-                    Konfigurasi Server Backend <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Server className="w-5 h-5 text-emerald-400" /> Status Server AI
-                </h2>
-                {[
-                  { name: 'Browser Canvas / MediaRecorder', status: 'Aktif (Lokal)', ok: true },
-                  { name: 'Whisper Speech-to-Text', status: 'Siap Terhubung', ok: true },
-                  { name: 'FFmpeg Render Queue', status: 'Siap Terhubung', ok: true },
-                  { name: 'Supabase Storage & Auth', status: 'Konfigurasi Siap', ok: true }
-                ].map((srv, idx) => (
-                  <div key={idx} className="flex items-center justify-between py-2 border-b border-slate-800/80 last:border-0">
-                    <span className="text-sm text-slate-300">{srv.name}</span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      {srv.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 2. BUAT KLIP (MAIN WORKFLOW)
-      // ----------------------------------------------------------------------
-      case 'create':
-        return (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h1 className="text-2xl font-extrabold text-white">Buat Klip AI Otomatis</h1>
-                <p className="text-sm text-slate-400">Upload video dari HP/Komputer atau tempel URL platform yang diizinkan.</p>
-              </div>
-              {uploadedVideos.length > 0 && (
-                <span className="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold">
-                  {uploadedVideos.length} Video Siap Diproses
-                </span>
-              )}
-            </div>
-
-            {/* URL Input + Upload Zone */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Drag & Drop Upload */}
-              <div
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setIsDragging(false);
-                  handleFilesSelected(e.dataTransfer.files);
-                }}
-                className={`relative rounded-2xl border-2 border-dashed p-8 text-center transition ${
-                  isDragging ? 'border-yellow-400 bg-yellow-400/5' : 'border-slate-700 bg-[#111827] hover:border-blue-500/60'
-                }`}
-              >
-                <UploadCloud className="w-12 h-12 text-blue-400 mx-auto mb-3" />
-                <h3 className="text-lg font-bold text-white mb-1">Upload Video (Multi-File)</h3>
-                <p className="text-xs text-slate-400 mb-5">Mendukung MP4, MOV, MKV, WEBM • Langsung dari Galeri HP atau Drag & Drop</p>
-                <label className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm cursor-pointer transition">
-                  <Plus className="w-4 h-4" /> Pilih File Video
-                  <input
-                    type="file"
-                    accept="video/mp4,video/quicktime,video/x-matroska,video/webm,video/*"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => handleFilesSelected(e.target.files)}
-                  />
-                </label>
-              </div>
-
-              {/* Paste URL */}
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-4">
-                <div>
-                  <h3 className="text-lg font-bold text-white flex items-center gap-2 mb-1">
-                    <Link2 className="w-5 h-5 text-yellow-400" /> Tempel URL Video
-                  </h3>
-                  <p className="text-xs text-slate-400 mb-4">YouTube, TikTok, Instagram Reels, atau Facebook (sumber resmi/diizinkan).</p>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="url"
-                      value={urlInput}
-                      onChange={(e) => setUrlInput(e.target.value)}
-                      placeholder="https://www.youtube.com/watch?v=..."
-                      className="flex-1 bg-[#0B1120] border border-slate-700 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                    />
-                    <button
-                      onClick={handleAddUrlSource}
-                      className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm transition cursor-pointer shrink-0"
-                    >
-                      Tambahkan
-                    </button>
-                  </div>
-                  {detectedPlatform && (
-                    <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-400">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Platform terdeteksi: {detectedPlatform}
-                    </div>
-                  )}
-                </div>
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-200/90 flex gap-2">
-                  <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-                  <span>Gunakan upload manual MP4/WEBM untuk pemrosesan & export video langsung di browser tanpa server. URL platform diproses melalui backend FFmpeg resmi Anda.</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Uploaded Preview Selector */}
-            {selectedVideo && (
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 grid grid-cols-1 lg:grid-cols-5 gap-6">
-                <div className="lg:col-span-3 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-white flex items-center gap-2">
-                      <Play className="w-4 h-4 text-yellow-400" /> Preview Sumber Video
-                    </h3>
-                    <span className="text-xs text-slate-400">{selectedVideo.name}</span>
-                  </div>
-                  {selectedVideo.sourceType === 'upload' ? (
-                    <video
-                      src={selectedVideo.url}
-                      controls
-                      className="w-full max-h-[340px] rounded-xl bg-black border border-slate-800"
-                    />
-                  ) : (
-                    <div className="w-full h-56 rounded-xl bg-[#0B1120] border border-slate-800 flex flex-col items-center justify-center p-6 text-center">
-                      <Link2 className="w-10 h-10 text-blue-400 mb-2" />
-                      <div className="text-sm font-bold text-white">{selectedVideo.sourceType} URL Source</div>
-                      <div className="text-xs text-slate-400 break-all mt-1 max-w-md">{selectedVideo.url}</div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="lg:col-span-2 space-y-3">
-                  <h3 className="font-bold text-white text-sm">Daftar Video Input ({uploadedVideos.length})</h3>
-                  <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1">
-                    {uploadedVideos.map((v) => (
-                      <button
-                        key={v.id}
-                        onClick={() => setSelectedVideoId(v.id)}
-                        className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
-                          v.id === selectedVideo.id
-                            ? 'bg-blue-600/20 border-blue-500 text-white'
-                            : 'bg-[#1E293B] border-slate-700/60 text-slate-300 hover:border-slate-500'
-                        }`}
-                      >
-                        <div className="text-xs font-bold truncate">{v.name}</div>
-                        <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-3">
-                          <span>{formatTime(v.duration)}</span>
-                          <span>{v.sourceType.toUpperCase()}</span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Settings: Clip Count & Duration */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h3 className="font-bold text-white">Jumlah Klip</h3>
-                <div className="flex flex-wrap gap-2">
-                  {[3, 5, 10, 20, 30].map((num) => (
-                    <button
-                      key={num}
-                      onClick={() => { setClipCount(num); setCustomClipCount(''); }}
-                      className={`px-4 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer ${
-                        clipCount === num && !customClipCount
-                          ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/25'
-                          : 'bg-[#1E293B] text-slate-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {num} Klip
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    placeholder="Custom"
-                    value={customClipCount}
-                    onChange={(e) => setCustomClipCount(e.target.value)}
-                    className="w-24 px-3 py-2 rounded-xl bg-[#0B1120] border border-slate-700 text-sm text-white focus:border-yellow-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h3 className="font-bold text-white">Durasi per Klip</h3>
-                <div className="flex flex-wrap gap-2">
-                  {[15, 30, 45, 60, 90, 120].map((sec) => (
-                    <button
-                      key={sec}
-                      onClick={() => { setClipDuration(sec); setCustomDuration(''); }}
-                      className={`px-4 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer ${
-                        clipDuration === sec && !customDuration
-                          ? 'bg-yellow-400 text-slate-950 shadow-lg shadow-yellow-500/20'
-                          : 'bg-[#1E293B] text-slate-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {sec}d
-                    </button>
-                  ))}
-                  <input
-                    type="number"
-                    min="10"
-                    max="180"
-                    placeholder="Custom (d)"
-                    value={customDuration}
-                    onChange={(e) => setCustomDuration(e.target.value)}
-                    className="w-28 px-3 py-2 rounded-xl bg-[#0B1120] border border-slate-700 text-sm text-white focus:border-yellow-400 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 10 Editing Styles */}
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-              <h3 className="font-bold text-white">Pilih Gaya Editing Profesional</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                {EDITING_STYLES.map((st) => (
-                  <button
-                    key={st.id}
-                    onClick={() => setSelectedStyle(st.id)}
-                    className={`text-left p-4 rounded-xl border transition cursor-pointer ${
-                      selectedStyle === st.id
-                        ? 'bg-blue-600/15 border-blue-400 ring-1 ring-blue-400'
-                        : 'bg-[#1E293B] border-slate-700/70 hover:border-slate-500'
-                    }`}
-                  >
-                    <div className={`w-full h-1.5 rounded-full bg-gradient-to-r ${st.color} mb-3`} />
-                    <div className="font-bold text-white text-sm leading-tight">{st.name}</div>
-                    <div className="text-[11px] text-slate-400 mt-1 line-clamp-2">{st.desc}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Enhancement Toggles */}
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-              <h3 className="font-bold text-white">Fitur AI Auto-Editing</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                {Object.entries({
-                  smartAutoCrop: 'Smart Auto Crop',
-                  autoReframe: 'Auto Reframe',
-                  faceTracking: 'Face Tracking',
-                  speakerTracking: 'Speaker Tracking',
-                  autoZoom: 'Auto Zoom',
-                  noiseReduction: 'Noise Reduction',
-                  audioEnhancement: 'Audio Enhancement',
-                  colorCorrection: 'Color Correction',
-                  autoBgm: 'Auto Background Music',
-                  openingHook: 'Opening Hook',
-                  closingEffect: 'Closing Effect'
-                }).map(([key, label]) => (
-                  <button
-                    key={key}
-                    onClick={() => setEnhancements((prev) => ({ ...prev, [key]: !prev[key] }))}
-                    className={`flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition cursor-pointer ${
-                      enhancements[key]
-                        ? 'bg-blue-600/20 border-blue-500/60 text-white'
-                        : 'bg-[#0B1120] border-slate-800 text-slate-400'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    <span className={`w-8 h-4 rounded-full relative transition ${enhancements[key] ? 'bg-yellow-400' : 'bg-slate-700'}`}>
-                      <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-slate-950 transition ${enhancements[key] ? 'right-0.5' : 'left-0.5'}`} />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* BIG GENERATE BUTTON */}
-            <button
-              onClick={handleGenerateClips}
-              className="w-full py-5 rounded-2xl bg-gradient-to-r from-blue-600 via-cyan-500 to-yellow-400 hover:brightness-110 text-slate-950 font-black text-lg tracking-wide shadow-xl shadow-blue-500/20 transition cursor-pointer flex items-center justify-center gap-3"
-            >
-              <Sparkles className="w-6 h-6" />
-              GENERATE CLIPS ({customClipCount || clipCount} Klip • {customDuration || clipDuration} Detik)
-            </button>
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 3. PROJECT SAYA
-      // ----------------------------------------------------------------------
-      case 'projects': {
-        const filtered = projects.filter((p) => {
-          const matchSearch = p.title.toLowerCase().includes(searchProject.toLowerCase());
-          const matchStatus = filterProjectStatus === 'ALL' || p.status === filterProjectStatus;
-          return matchSearch && matchStatus;
-        });
-
-        return (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <h1 className="text-2xl font-extrabold text-white">Project Saya ({projects.length})</h1>
-              <div className="flex gap-2">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={searchProject}
-                    onChange={(e) => setSearchProject(e.target.value)}
-                    placeholder="Cari project..."
-                    className="pl-9 pr-4 py-2 rounded-xl bg-[#111827] border border-slate-700 text-sm text-white focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-                <select
-                  value={filterProjectStatus}
-                  onChange={(e) => setFilterProjectStatus(e.target.value)}
-                  className="px-3 py-2 rounded-xl bg-[#111827] border border-slate-700 text-sm text-white focus:outline-none"
-                >
-                  <option value="ALL">Semua</option>
-                  <option value="Selesai">Selesai</option>
-                </select>
-              </div>
-            </div>
-
-            {filtered.length === 0 ? (
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center space-y-3">
-                <FolderKanban className="w-12 h-12 text-slate-600 mx-auto" />
-                <div className="text-white font-bold">Belum ada project</div>
-                <p className="text-sm text-slate-400">Upload video di menu Buat Klip untuk menghasilkan project pertama Anda.</p>
-                <button
-                  onClick={() => setActiveTab('create')}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-sm cursor-pointer"
-                >
-                  Buat Klip Baru
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {filtered.map((p) => (
-                  <div key={p.id} className="bg-[#111827] border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-blue-500/40 transition">
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                          {p.status}
-                        </span>
-                        <button
-                          onClick={() => {
-                            setProjects((prev) => prev.filter((item) => item.id !== p.id));
-                            addToast(`Project "${p.title}" dihapus.`, 'info');
-                          }}
-                          className="text-slate-500 hover:text-red-400 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <h3 className="font-bold text-white truncate">{p.title}</h3>
-                      <p className="text-xs text-slate-400 mt-1">{p.styleName} • {p.clipCount} Klip ({p.clipDuration}d)</p>
-                      <p className="text-[11px] text-slate-500 mt-1">{p.createdAt}</p>
-                    </div>
-                    <button
-                      onClick={() => {
-                        setActiveClipId(p.clips[0]?.id || null);
-                        setActiveTab('download');
-                      }}
-                      className="w-full py-2.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-bold text-xs cursor-pointer transition"
-                    >
-                      Buka & Download Klip
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
+    function initSupabase() {
+      state.signedCache.clear();
+      if (!state.supabaseUrl || !state.supabaseAnonKey || !window.supabase) {
+        state.supabase = null;
+        return;
       }
+      state.supabase = window.supabase.createClient(state.supabaseUrl, state.supabaseAnonKey, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          storageKey: "amp-clipper-auth-session"
+        }
+      });
+    }
 
-      // ----------------------------------------------------------------------
-      // 4. VIDEO PROCESSING
-      // ----------------------------------------------------------------------
-      case 'processing':
-        return (
-          <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-2xl font-extrabold text-white">Video Processing Queue</h1>
-                <p className="text-sm text-slate-400">Antrean pemrosesan paralel real-time dengan auto-retry & recovery.</p>
-              </div>
-            </div>
-
-            {processingQueue.length === 0 ? (
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center space-y-2">
-                <Cpu className="w-12 h-12 text-slate-600 mx-auto" />
-                <div className="text-white font-bold">Antrean kosong</div>
-                <p className="text-sm text-slate-400">Belum ada proses rendering yang berjalan.</p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {processingQueue.map((job) => (
-                  <div key={job.id} className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <h3 className="font-bold text-white">{job.title}</h3>
-                        <p className="text-xs text-slate-400">{job.styleName} • {job.clipCount} klip ({job.clipDuration}d) • Mulai {job.startedAt}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {job.status === 'completed' ? (
-                          <button
-                            onClick={() => setActiveTab('download')}
-                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs cursor-pointer"
-                          >
-                            Lihat Hasil
-                          </button>
-                        ) : (
-                          <span className="px-3 py-1 rounded-full bg-yellow-400/15 text-yellow-400 text-xs font-bold animate-pulse">
-                            {job.progress}%
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-yellow-400 transition-all duration-500"
-                        style={{ width: `${job.progress}%` }}
-                      />
-                    </div>
-                    <div className="text-xs text-cyan-300 font-medium flex items-center gap-2">
-                      <RefreshCw className={`w-3.5 h-3.5 ${job.status === 'processing' ? 'animate-spin' : ''}`} />
-                      {job.currentStep}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 5. AI SUBTITLE
-      // ----------------------------------------------------------------------
-      case 'subtitle': {
-        const currentSubs = activeClip ? (subtitlesMap[activeClip.id] || []) : [];
-        return (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h1 className="text-2xl font-extrabold text-white">AI Subtitle Studio</h1>
-                <p className="text-sm text-slate-400">Edit subtitle manual, atur tampilan, highlight kata penting & export SRT/VTT.</p>
-              </div>
-              {activeClip && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => handleDownloadSubtitle('srt')}
-                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
-                  >
-                    Export SRT
-                  </button>
-                  <button
-                    onClick={() => handleDownloadSubtitle('vtt')}
-                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer"
-                  >
-                    Export VTT
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {!activeClip ? (
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center text-slate-400">
-                Generate klip terlebih dahulu untuk menggunakan AI Subtitle Studio.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Preview */}
-                <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-white">{activeClip.title}</span>
-                    <select
-                      value={activeClip.id}
-                      onChange={(e) => setActiveClipId(e.target.value)}
-                      className="bg-[#0B1120] border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
-                    >
-                      {allClips.map((c) => (
-                        <option key={c.id} value={c.id}>{c.title}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="relative rounded-xl overflow-hidden bg-black aspect-[9/16] max-h-[420px] mx-auto flex items-center justify-center border border-slate-800">
-                    {activeClip.liveVideoUrl && activeClip.isLocalBlob ? (
-                      <video src={activeClip.liveVideoUrl} controls className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="text-slate-500 text-xs p-4 text-center">Preview Subtitle Overlay</div>
-                    )}
-                    <div
-                      className={`absolute left-4 right-4 text-center pointer-events-none px-3 py-2 rounded-lg font-extrabold ${
-                        subtitleStyle.position === 'top' ? 'top-6' : subtitleStyle.position === 'center' ? 'top-1/2 -translate-y-1/2' : 'bottom-12'
-                      }`}
-                      style={{
-                        backgroundColor: subtitleStyle.bgColor,
-                        color: subtitleStyle.color,
-                        fontSize: `${Math.max(14, subtitleStyle.size * 0.65)}px`
-                      }}
-                    >
-                      {currentSubs[0]?.text || 'Contoh Tampilan Subtitle AI'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Controls & Editor */}
-                <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-5">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs text-slate-400 block mb-1">Bahasa</label>
-                      <select
-                        value={subtitleLang}
-                        onChange={(e) => setSubtitleLang(e.target.value)}
-                        className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                      >
-                        <option value="id">Bahasa Indonesia</option>
-                        <option value="en">English</option>
-                        <option value="multi">Multi-language</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-xs text-slate-400 block mb-1">Posisi</label>
-                      <select
-                        value={subtitleStyle.position}
-                        onChange={(e) => setSubtitleStyle((p) => ({ ...p, position: e.target.value }))}
-                        className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                      >
-                        <option value="bottom">Bawah</option>
-                        <option value="center">Tengah</option>
-                        <option value="top">Atas</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-xs text-slate-400 block mb-1">Warna Teks</label>
-                      <input
-                        type="color"
-                        value={subtitleStyle.color}
-                        onChange={(e) => setSubtitleStyle((p) => ({ ...p, color: e.target.value }))}
-                        className="w-full h-9 rounded-lg bg-[#0B1120] border border-slate-700 cursor-pointer"
-                      />
-                    </div>
-                    <div className="flex items-end gap-2">
-                      <button
-                        onClick={() => setEmojiEnabled((v) => !v)}
-                        className={`w-full py-2 rounded-xl text-xs font-bold border cursor-pointer ${
-                          emojiEnabled ? 'bg-yellow-400/20 border-yellow-400 text-yellow-300' : 'bg-[#0B1120] border-slate-700 text-slate-400'
-                        }`}
-                      >
-                        Emoji: {emojiEnabled ? 'ON' : 'OFF'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1">
-                    {currentSubs.map((seg, i) => (
-                      <div key={seg.id} className="bg-[#1E293B] border border-slate-700 rounded-xl p-3 space-y-1.5">
-                        <div className="text-[11px] font-bold text-cyan-400">
-                          {formatTime(seg.start)} → {formatTime(seg.end)}
-                        </div>
-                        <textarea
-                          rows={2}
-                          value={seg.text}
-                          onChange={(e) => {
-                            const updated = [...currentSubs];
-                            updated[i] = { ...seg, text: e.target.value };
-                            setSubtitlesMap((prev) => ({ ...prev, [activeClip.id]: updated }));
-                          }}
-                          className="w-full bg-[#0B1120] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      }
-
-      // ----------------------------------------------------------------------
-      // 6. AI THUMBNAIL
-      // ----------------------------------------------------------------------
-      case 'thumbnail':
-        return (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-extrabold text-white">AI Thumbnail Generator</h1>
-              <p className="text-sm text-slate-400">Ambil frame terbaik dari video Anda, tambahkan judul viral & download PNG/JPG.</p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 flex flex-col items-center gap-4">
-                <canvas ref={thumbCanvasRef} className="max-w-full max-h-[440px] rounded-xl border border-slate-700 shadow-2xl" />
-                <div className="flex flex-wrap gap-2 justify-center">
-                  <button
-                    onClick={() => handleDownloadThumbnail('png')}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs cursor-pointer"
-                  >
-                    Download PNG
-                  </button>
-                  <button
-                    onClick={() => handleDownloadThumbnail('jpg')}
-                    className="px-5 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold text-xs cursor-pointer"
-                  >
-                    Download JPG
-                  </button>
-                </div>
-              </div>
-
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                {selectedVideo && selectedVideo.sourceType === 'upload' && (
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-slate-300">Ambil Frame dari Video</label>
-                    <video ref={thumbVideoRef} src={selectedVideo.url} controls className="w-full max-h-40 rounded-xl bg-black border border-slate-800" />
-                    <button
-                      onClick={handleCaptureFrame}
-                      className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 font-bold text-xs cursor-pointer"
-                    >
-                      Tangkap Frame Ini
-                    </button>
-                  </div>
-                )}
-
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Judul Thumbnail</label>
-                  <input
-                    value={thumbConfig.title}
-                    onChange={(e) => setThumbConfig((p) => ({ ...p, title: e.target.value }))}
-                    className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Subjudul</label>
-                  <input
-                    value={thumbConfig.subtitle}
-                    onChange={(e) => setThumbConfig((p) => ({ ...p, subtitle: e.target.value }))}
-                    className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Rasio</label>
-                    <select
-                      value={thumbConfig.aspect}
-                      onChange={(e) => setThumbConfig((p) => ({ ...p, aspect: e.target.value }))}
-                      className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                    >
-                      <option value="9:16">9:16 (Shorts/Reels)</option>
-                      <option value="16:9">16:9 (YouTube)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-400 block mb-1">Warna Teks</label>
-                    <input
-                      type="color"
-                      value={thumbConfig.textColor}
-                      onChange={(e) => setThumbConfig((p) => ({ ...p, textColor: e.target.value }))}
-                      className="w-full h-9 rounded-lg bg-[#0B1120] border border-slate-700 cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 7. TEMPLATE EDITING
-      // ----------------------------------------------------------------------
-      case 'templates':
-        return (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h1 className="text-2xl font-extrabold text-white">Template Editing Unlimited</h1>
-              <div className="flex gap-2">
-                <input
-                  value={newTemplateName}
-                  onChange={(e) => setNewTemplateName(e.target.value)}
-                  placeholder="Nama template baru..."
-                  className="bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                />
-                <button
-                  onClick={() => {
-                    if (!newTemplateName.trim()) return;
-                    setCustomTemplates((prev) => [{ id: 'tpl_' + Date.now(), name: newTemplateName, desc: 'Custom user preset', color: 'from-blue-500 to-yellow-400', badge: 'Custom' }, ...prev]);
-                    setNewTemplateName('');
-                    addToast('Template kustom disimpan!', 'success');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs cursor-pointer"
-                >
-                  Simpan
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[...customTemplates, ...EDITING_STYLES].map((tpl) => (
-                <div key={tpl.id} className="bg-[#111827] border border-slate-800 rounded-2xl p-5 space-y-3">
-                  <div className={`h-2 rounded-full bg-gradient-to-r ${tpl.color}`} />
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-white">{tpl.name}</h3>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-yellow-400">{tpl.badge}</span>
-                  </div>
-                  <p className="text-xs text-slate-400">{tpl.desc}</p>
-                  <button
-                    onClick={() => { setSelectedStyle(tpl.id); setActiveTab('create'); addToast(`Template "${tpl.name}" diterapkan!`, 'success'); }}
-                    className="w-full py-2 rounded-xl bg-[#1E293B] hover:bg-blue-600 text-white text-xs font-bold transition cursor-pointer"
-                  >
-                    Gunakan Template
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 8. MEDIA LIBRARY
-      // ----------------------------------------------------------------------
-      case 'library':
-        return (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-extrabold text-white">Media Library ({uploadedVideos.length} Video Sumber)</h1>
-            {uploadedVideos.length === 0 ? (
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center text-slate-400">
-                Belum ada media yang diunggah.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {uploadedVideos.map((v) => (
-                  <div key={v.id} className="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden">
-                    {v.sourceType === 'upload' ? (
-                      <video src={v.url} controls className="w-full h-44 bg-black object-cover" />
-                    ) : (
-                      <div className="w-full h-44 bg-[#0B1120] flex items-center justify-center text-blue-400">
-                        <Link2 className="w-8 h-8" />
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <div className="font-bold text-white text-sm truncate">{v.name}</div>
-                      <div className="text-xs text-slate-400 mt-1">{formatTime(v.duration)} • {v.uploadedAt}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 9. DOWNLOAD CENTER
-      // ----------------------------------------------------------------------
-      case 'download':
-        return (
-          <div className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h1 className="text-2xl font-extrabold text-white">Download Center & Viral Analysis</h1>
-                <p className="text-sm text-slate-400">Preview, lihat analisis viral, dan export klip langsung tanpa watermark.</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <select
-                  value={exportAspect}
-                  onChange={(e) => setExportAspect(e.target.value)}
-                  className="bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                >
-                  <option value="9:16">9:16 (TikTok/Shorts/Reels)</option>
-                  <option value="16:9">16:9 (YouTube)</option>
-                  <option value="1:1">1:1 (Feed)</option>
-                  <option value="4:5">4:5 (Instagram)</option>
-                </select>
-                <select
-                  value={exportResolution}
-                  onChange={(e) => setExportResolution(e.target.value)}
-                  className="bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                >
-                  <option value="720p">720p HD</option>
-                  <option value="1080p">1080p Full HD</option>
-                  <option value="2K">2K QHD</option>
-                  <option value="4K">4K UHD</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 flex items-center gap-2">
-              <Info className="w-4 h-4 text-blue-400 shrink-0" />
-              <span>Catatan: Skor Viral Potential adalah estimasi berbasis heuristik hook & struktur klip, bukan jaminan viral/monetisasi karena performa bergantung pada audiens dan algoritma platform.</span>
-            </div>
-
-            {allClips.length === 0 ? (
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-12 text-center text-slate-400">
-                Belum ada klip yang siap di-download. Silakan buat klip terlebih dahulu.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                {allClips.map((clip) => (
-                  <div key={clip.id} className="bg-[#111827] border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row gap-5">
-                    <div className="sm:w-44 shrink-0 space-y-2">
-                      {clip.liveVideoUrl && clip.isLocalBlob ? (
-                        <video
-                          src={`${clip.liveVideoUrl}#t=${clip.startTime},${clip.endTime}`}
-                          controls
-                          className="w-full h-60 rounded-xl bg-black object-cover border border-slate-800"
-                        />
-                      ) : (
-                        <div className="w-full h-60 rounded-xl bg-[#0B1120] border border-slate-800 flex flex-col items-center justify-center p-3 text-center">
-                          <Film className="w-8 h-8 text-blue-400 mb-2" />
-                          <span className="text-[11px] text-slate-400">{formatTime(clip.startTime)} - {formatTime(clip.endTime)}</span>
-                        </div>
-                      )}
-                      <button
-                        disabled={exportingClipId === clip.id}
-                        onClick={() => handleRealExportClip(clip)}
-                        className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:brightness-110 text-white font-bold text-xs cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        {exportingClipId === clip.id ? `Rendering ${exportProgress}%` : 'Download Klip'}
-                      </button>
-                    </div>
-
-                    <div className="flex-1 space-y-2.5 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-bold text-white text-sm">{clip.title}</h3>
-                          <p className="text-slate-400">{formatTime(clip.startTime)} → {formatTime(clip.endTime)} ({clip.duration}d)</p>
-                        </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-yellow-400/15 border border-yellow-400/40 text-yellow-400 font-black">
-                          🔥 {clip.viralScore}/100
-                        </span>
-                      </div>
-                      <div className="p-2.5 rounded-lg bg-[#0B1120] border border-slate-800">
-                        <div className="text-cyan-400 font-bold mb-0.5">Hook 3 Detik Pertama:</div>
-                        <div className="text-slate-200">{clip.hook}</div>
-                      </div>
-                      <div className="p-2.5 rounded-lg bg-[#0B1120] border border-slate-800">
-                        <div className="text-blue-400 font-bold mb-0.5">Caption & Hashtag:</div>
-                        <div className="text-slate-300">{clip.caption}</div>
-                      </div>
-                      <div className="text-slate-400">
-                        <strong className="text-slate-200">CTA:</strong> {clip.cta}
-                      </div>
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          onClick={() => { navigator.clipboard?.writeText(clip.caption); addToast('Caption disalin!', 'success'); }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer flex items-center gap-1"
-                        >
-                          <Copy className="w-3 h-3" /> Salin Caption
-                        </button>
-                        <button
-                          onClick={() => { setActiveClipId(clip.id); setActiveTab('subtitle'); }}
-                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-yellow-300 font-semibold cursor-pointer flex items-center gap-1"
-                        >
-                          <Subtitles className="w-3 h-3" /> Edit Subtitle
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 10. RIWAYAT AKTIVITAS
-      // ----------------------------------------------------------------------
-      case 'history':
-        return (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-extrabold text-white">Riwayat Aktivitas</h1>
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl divide-y divide-slate-800">
-              {activityLogs.map((log) => (
-                <div key={log.id} className="p-4 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3">
-                    <Activity className="w-4 h-4 text-blue-400 shrink-0" />
-                    <span className="text-sm text-slate-200">{log.action}</span>
-                  </div>
-                  <span className="text-xs text-slate-500 shrink-0">{log.time}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 11. PENGATURAN AKUN & DOKUMENTASI BACKEND
-      // ----------------------------------------------------------------------
-      case 'settings':
-        return (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-extrabold text-white">Pengaturan Akun & Integrasi Backend</h1>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h3 className="font-bold text-white flex items-center gap-2"><Settings className="w-4 h-4 text-blue-400" /> Profil Pengguna</h3>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Nama Studio</label>
-                  <input
-                    value={user.name}
-                    onChange={(e) => setUser((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Email</label>
-                  <input
-                    value={user.email}
-                    onChange={(e) => setUser((p) => ({ ...p, email: e.target.value }))}
-                    className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
-                  />
-                </div>
-                <button
-                  onClick={() => { localStorage.setItem('avc_user', JSON.stringify(user)); addToast('Profil berhasil disimpan!', 'success'); }}
-                  className="px-5 py-2.5 rounded-xl bg-blue-600 text-white font-bold text-xs cursor-pointer"
-                >
-                  Simpan Profil
-                </button>
-              </div>
-
-              <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-4">
-                <h3 className="font-bold text-white flex items-center gap-2"><Database className="w-4 h-4 text-yellow-400" /> Koneksi Supabase & AI Engine</h3>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">Supabase URL</label>
-                  <input
-                    value={backendConfig.supabaseUrl}
-                    onChange={(e) => setBackendConfig((p) => ({ ...p, supabaseUrl: e.target.value }))}
-                    className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-400 block mb-1">FastAPI / FFmpeg Render Endpoint</label>
-                  <input
-                    value={backendConfig.ffmpegEndpoint}
-                    onChange={(e) => setBackendConfig((p) => ({ ...p, ffmpegEndpoint: e.target.value }))}
-                    className="w-full bg-[#0B1120] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-                  />
-                </div>
-                <button
-                  onClick={() => addToast('Konfigurasi endpoint tersimpan di browser.', 'success')}
-                  className="px-5 py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold text-xs cursor-pointer"
-                >
-                  Simpan Konfigurasi API
-                </button>
-              </div>
-            </div>
-
-            {/* Documentation */}
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6 space-y-3">
-              <h3 className="font-bold text-white flex items-center gap-2">
-                <FileCode className="w-5 h-5 text-cyan-400" /> Dokumentasi Arsitektur & Skema SQL Supabase
-              </h3>
-              <pre className="bg-[#0B1120] border border-slate-800 rounded-xl p-4 text-[11px] text-cyan-300 overflow-x-auto leading-relaxed">
-{`-- Skema Database PostgreSQL (Supabase)
-CREATE TABLE projects (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID REFERENCES auth.users(id),
-  title TEXT NOT NULL,
-  source_url TEXT,
-  editing_style TEXT,
-  status TEXT DEFAULT 'queued',
-  created_at TIMESTAMPTZ DEFAULT now()
-);
-
-CREATE TABLE clips (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
-  title TEXT,
-  start_time INT,
-  end_time INT,
-  viral_score INT,
-  subtitle_srt TEXT,
-  video_url TEXT,
-  thumbnail_url TEXT
-);
-
--- Backend Worker Stack: FastAPI + Celery/Redis + Whisper Large v3 + FFmpeg + Supabase Storage`}
-              </pre>
-            </div>
-          </div>
-        );
-
-      // ----------------------------------------------------------------------
-      // 12. ADMIN DASHBOARD
-      // ----------------------------------------------------------------------
-      case 'admin':
-        return (
-          <div className="space-y-6">
-            <h1 className="text-2xl font-extrabold text-white">Admin Dashboard & Kapasitas Sistem</h1>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[
-                { label: 'CPU Utilization', value: '24%', bar: 24, color: 'bg-blue-500' },
-                { label: 'GPU Worker Load', value: '18%', bar: 18, color: 'bg-cyan-400' },
-                { label: 'Storage Lokal', value: `${kpis.storageMB} MB`, bar: 12, color: 'bg-yellow-400' },
-                { label: 'Antrean Render Aktif', value: kpis.activeProjects, bar: kpis.activeProjects * 20, color: 'bg-emerald-400' }
-              ].map((m, i) => (
-                <div key={i} className="bg-[#111827] border border-slate-800 rounded-2xl p-5 space-y-2">
-                  <div className="text-xs text-slate-400">{m.label}</div>
-                  <div className="text-2xl font-black text-white">{m.value}</div>
-                  <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-                    <div className={`h-full ${m.color}`} style={{ width: `${Math.min(100, m.bar)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="bg-[#111827] border border-slate-800 rounded-2xl p-6">
-              <h3 className="font-bold text-white mb-4 flex items-center gap-2"><Users className="w-4 h-4 text-blue-400" /> Manajemen Pengguna</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-slate-300">
-                  <thead className="text-slate-400 border-b border-slate-800">
-                    <tr>
-                      <th className="py-2 pr-4">Nama</th>
-                      <th className="py-2 pr-4">Email</th>
-                      <th className="py-2 pr-4">Role</th>
-                      <th className="py-2">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr className="border-b border-slate-800/60">
-                      <td className="py-3 pr-4 font-bold text-white">{user.name}</td>
-                      <td className="py-3 pr-4">{user.email}</td>
-                      <td className="py-3 pr-4"><span className="px-2 py-0.5 rounded bg-yellow-400/20 text-yellow-400 font-bold">{user.role}</span></td>
-                      <td className="py-3 text-emerald-400 font-semibold">Aktif</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        );
-
-      default:
+    async function getSignedUrl(bucket, path, { expiresInSec = 3600, download = false } = {}) {
+      if (!path) return null;
+      if (path.startsWith("blob:") || path.startsWith("http")) return path;
+      if (!state.supabase) return null;
+      const clean = path.replace(/^\/+/, "");
+      const key = `${bucket}::${clean}::${download || "view"}`;
+      const cached = state.signedCache.get(key);
+      if (cached && cached.exp - 60000 > Date.now()) return cached.url;
+      const opts = download ? { download: typeof download === "string" ? download : clean.split("/").pop() } : undefined;
+      const { data, error } = await state.supabase.storage.from(bucket).createSignedUrl(clean, expiresInSec, opts);
+      if (error) {
+        notify(`Signed URL gagal: ${error.message}`, "error");
         return null;
+      }
+      state.signedCache.set(key, { url: data.signedUrl, exp: Date.now() + expiresInSec * 1000 });
+      return data.signedUrl;
     }
-  };
 
-  // ============================================================================
-  // LAYOUT SHELL
-  // ============================================================================
+    async function refreshSupabaseData() {
+      if (!state.supabase || !state.session?.user) return;
+      const uid = state.session.user.id;
+      const { data: prof } = await state.supabase.from("profiles").select("*").eq("id", uid).single();
+      if (prof) state.profile = prof;
 
-  return (
-    <div className="min-h-screen bg-[#0B1120] text-slate-100 flex font-sans">
-      {/* Desktop Sidebar */}
-      <aside className={`hidden lg:flex flex-col border-r border-slate-800/90 bg-[#0F172A] transition-all duration-300 ${sidebarOpen ? 'w-64' : 'w-20'}`}>
-        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800/80">
-          {sidebarOpen && (
-            <div className="flex items-center gap-2 font-black tracking-tight text-white">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-yellow-400 flex items-center justify-center text-slate-950">
-                <Scissors className="w-4 h-4" />
-              </div>
-              <span className="text-sm">AI VIRAL <span className="text-yellow-400">CLIPPER</span></span>
+      const [pRes, jRes, cRes, lRes] = await Promise.all([
+        state.supabase.from("projects").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
+        state.supabase.from("render_jobs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(50),
+        state.supabase.from("clips").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(100),
+        state.supabase.from("activity_logs").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(40)
+      ]);
+      if (!pRes.error) state.projects = pRes.data || [];
+      if (!jRes.error) state.jobs = jRes.data || [];
+      if (!cRes.error) state.clips = cRes.data || [];
+      if (!lRes.error) state.logs = lRes.data || [];
+
+      if (isAdmin()) {
+        const [uRes, ajRes] = await Promise.all([
+          state.supabase.from("profiles").select("*").order("created_at", { ascending: false }),
+          state.supabase.from("render_jobs").select("*").order("created_at", { ascending: false }).limit(150)
+        ]);
+        if (!uRes.error) state.adminUsers = uRes.data || [];
+        if (!ajRes.error) state.adminJobs = ajRes.data || [];
+      }
+
+      // Prefetch signed URLs untuk preview klip
+      for (const clip of state.clips.slice(0, 12)) {
+        if (clip.video_storage_path) await getSignedUrl(BUCKETS.video, clip.video_storage_path);
+        if (clip.thumbnail_storage_path) await getSignedUrl(BUCKETS.thumbnail, clip.thumbnail_storage_path);
+      }
+      render();
+    }
+
+    function subscribeRealtime() {
+      if (state.realtimeChannel && state.supabase) {
+        state.supabase.removeChannel(state.realtimeChannel);
+        state.realtimeChannel = null;
+      }
+      if (!state.supabase || !state.session?.user) return;
+      const filter = isAdmin() ? undefined : `user_id=eq.${state.session.user.id}`;
+      state.realtimeChannel = state.supabase
+        .channel("clipper-realtime-jobs")
+        .on("postgres_changes", { event: "*", schema: "public", table: "render_jobs", ...(filter ? { filter } : {}) }, () => {
+          refreshSupabaseData().catch(() => {});
+        })
+        .subscribe();
+    }
+
+    async function bootAuth() {
+      initSupabase();
+      if (!state.supabase) return;
+      const { data } = await state.supabase.auth.getSession();
+      state.session = data.session || null;
+      if (state.session) {
+        await refreshSupabaseData();
+        subscribeRealtime();
+      }
+      state.supabase.auth.onAuthStateChange(async (_event, session) => {
+        state.session = session || null;
+        if (state.session) {
+          await refreshSupabaseData();
+          subscribeRealtime();
+        } else {
+          state.profile = null;
+          render();
+        }
+      });
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      if (!state.supabase) {
+        notify("Isi Supabase URL & Anon Key di Pengaturan Akun untuk login nyata.", "warn");
+        return;
+      }
+      try {
+        if (state.authMode === "login") {
+          const { error } = await state.supabase.auth.signInWithPassword({ email: state.authEmail, password: state.authPassword });
+          if (error) throw error;
+          notify("Login berhasil. Sesi aktif hingga logout manual.", "success");
+        } else if (state.authMode === "register") {
+          const { error } = await state.supabase.auth.signUp({
+            email: state.authEmail,
+            password: state.authPassword,
+            options: { data: { full_name: state.authName } }
+          });
+          if (error) throw error;
+          notify("Registrasi berhasil. Periksa email verifikasi jika aktif.", "success");
+        } else {
+          const { error } = await state.supabase.auth.resetPasswordForEmail(state.authEmail);
+          if (error) throw error;
+          notify("Link reset password terkirim.", "success");
+        }
+      } catch (err) {
+        notify(err.message, "error");
+      }
+    }
+
+    async function handleGoogleLogin() {
+      if (!state.supabase) return notify("Konfigurasi Supabase terlebih dahulu.", "warn");
+      const { error } = await state.supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) notify(error.message, "error");
+    }
+
+    async function handleLogout() {
+      if (state.supabase) await state.supabase.auth.signOut({ scope: "local" });
+      state.session = null;
+      state.profile = null;
+      state.signedCache.clear();
+      notify("Logout manual berhasil.", "info");
+      render();
+    }
+
+    function addLog(action, metadata = {}) {
+      state.logs.unshift({ id: Date.now(), action, metadata, created_at: new Date().toISOString() });
+      saveLocalState();
+    }
+
+    async function generateClips() {
+      const targetClips = state.clipCount === "custom" ? Number(state.customClipCount || 5) : Number(state.clipCount);
+      const targetDur = state.durationSec === "custom" ? Number(state.customDurationSec || 45) : Number(state.durationSec);
+
+      if (!state.files.length && !state.sourceUrl.trim()) {
+        notify("Upload minimal 1 file video atau tempel URL sumber yang diizinkan.", "warn");
+        return;
+      }
+
+      const file = state.files[0] || null;
+      const projectId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+      const jobId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + 1);
+      const title = file ? file.name : state.sourceUrl.trim();
+
+      const newProject = {
+        id: projectId,
+        title,
+        source_type: file ? "upload" : "url",
+        source_url: file ? null : state.sourceUrl.trim(),
+        source_size_bytes: file ? file.size : 0,
+        source_duration_sec: targetDur * targetClips,
+        status: "processing",
+        created_at: new Date().toISOString()
+      };
+
+      const newJob = {
+        id: jobId,
+        project_id: projectId,
+        status: "queued",
+        progress: 5,
+        stage_message: "Menyiapkan pemrosesan klip...",
+        created_at: new Date().toISOString()
+      };
+
+      state.projects.unshift(newProject);
+      state.jobs.unshift(newJob);
+      addLog("GENERATE_CLIPS", { title, targetClips, targetDur, style: state.style });
+      state.activeMenu = "Video Processing";
+      render();
+
+      // Upload ke Supabase Storage jika login & ada file
+      let sourceStoragePath = null;
+      if (state.supabase && state.session?.user && file) {
+        sourceStoragePath = `${state.session.user.id}/${projectId}/${file.name}`;
+        const { error: upErr } = await state.supabase.storage.from(BUCKETS.source).upload(sourceStoragePath, file, { upsert: true });
+        if (upErr) notify(`Upload storage gagal (fallback lokal): ${upErr.message}`, "warn");
+
+        await state.supabase.from("projects").insert({
+          id: projectId,
+          user_id: state.session.user.id,
+          title,
+          source_type: "upload",
+          source_storage_path: sourceStoragePath,
+          source_size_bytes: file.size,
+          status: "processing"
+        });
+        await state.supabase.from("render_jobs").insert({
+          id: jobId,
+          project_id: projectId,
+          user_id: state.session.user.id,
+          clip_count: targetClips,
+          target_duration_sec: targetDur,
+          editing_style: state.style,
+          aspect_ratio: state.aspectRatio,
+          resolution: state.resolution,
+          language: state.language,
+          status: "queued",
+          progress: 10,
+          stage_message: "Menunggu worker backend FastAPI..."
+        });
+      }
+
+      // Simulasi progres lokal bila belum ada worker aktif
+      const steps = [
+        [30, "transcribing", "Transkripsi audio & deteksi hook..."],
+        [65, "analyzing", "Analisis konteks & momen terbaik..."],
+        [90, "rendering", "Menyiapkan klip & thumbnail..."]
+      ];
+      for (const [prog, st, msg] of steps) {
+        await new Promise((r) => setTimeout(r, 450));
+        newJob.progress = prog;
+        newJob.status = st;
+        newJob.stage_message = msg;
+        render();
+      }
+
+      const blobUrl = file ? URL.createObjectURL(file) : null;
+      const generated = Array.from({ length: Math.min(targetClips, 6) }, (_, i) => ({
+        id: `${jobId}-${i + 1}`,
+        project_id: projectId,
+        job_id: jobId,
+        clip_index: i + 1,
+        title: `${state.style} Clip #${i + 1}`,
+        viral_score: 76 + ((i * 5) % 20),
+        duration_sec: targetDur,
+        aspect_ratio: state.aspectRatio,
+        resolution: state.resolution,
+        preview_url: blobUrl,
+        video_storage_path: blobUrl,
+        srt_text: `1\n00:00,000 --> 00:04,000\nHook pembuka ${state.style} #${i + 1}\n\n2\n00:04,000 --> 00:09,000\nPoin inti & kesimpulan.`,
+        created_at: new Date().toISOString()
+      }));
+
+      state.clips = [...generated, ...state.clips];
+      state.activeClipId = generated[0]?.id || null;
+      newJob.status = "completed";
+      newJob.progress = 100;
+      newJob.stage_message = "Selesai (siap preview & download)";
+      newProject.status = "completed";
+      saveLocalState();
+      notify(`${generated.length} klip siap di-preview & diunduh.`, "success");
+      render();
+    }
+
+    function downloadTextFile(filename, content, mime = "text/plain;charset=utf-8") {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function generateThumbnailPng(format = "png") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext("2d");
+      const grad = ctx.createLinearGradient(0, 0, 0, 1920);
+      grad.addColorStop(0, "#071124");
+      grad.addColorStop(0.55, "#0d2957");
+      grad.addColorStop(1, "#020617");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1080, 1920);
+
+      ctx.fillStyle = "#facc15";
+      ctx.fillRect(70, 560, 260, 14);
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 42px sans-serif";
+      ctx.fillText(state.style.toUpperCase(), 70, 520);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 84px sans-serif";
+      const words = (state.thumbTitle || "KLIP VIRAL").split(" ");
+      let line = "";
+      let y = 700;
+      for (const w of words) {
+        const test = line ? `${line} ${w}` : w;
+        if (ctx.measureText(test).width > 940) {
+          ctx.fillText(line, 70, y);
+          line = w;
+          y += 105;
+        } else {
+          line = test;
+        }
+      }
+      if (line) ctx.fillText(line, 70, y);
+
+      ctx.fillStyle = "#fde047";
+      ctx.font = "600 46px sans-serif";
+      ctx.fillText(state.thumbSubtitle || "", 70, y + 130);
+
+      const mime = format === "jpg" ? "image/jpeg" : "image/png";
+      const link = document.createElement("a");
+      link.download = `thumbnail-clipper.${format}`;
+      link.href = canvas.toDataURL(mime, 0.92);
+      link.click();
+      notify(`Thumbnail ${format.toUpperCase()} berhasil diunduh.`, "success");
+    }
+
+    function renderAuthScreen() {
+      return `
+        <div class="min-h-screen flex items-center justify-center p-4">
+          <div class="w-full max-w-md glass rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-sky-400">AMP Studio • PWA</span>
+              <span class="text-xs px-2 py-0.5 rounded bg-amber-400/20 text-amber-300">UNLIMITED</span>
             </div>
-          )}
-          <button
-            onClick={() => setSidebarOpen((v) => !v)}
-            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
-          >
-            <Menu className="w-4 h-4" />
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                  active
-                    ? 'bg-blue-600 text-white shadow-lg shadow-blue-500/20'
-                    : item.highlight
-                    ? 'text-yellow-400 hover:bg-yellow-400/10'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/80'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                {sidebarOpen && <span className="truncate">{item.label}</span>}
+            <h1 class="text-xl font-extrabold text-amber-300">AI VIRAL CLIPPER STUDIO UNLIMITED</h1>
+            <p class="text-xs text-slate-300">Login sekali, sesi tersimpan persisten hingga logout manual. Tanpa Supabase aktif, Anda juga bisa masuk mode uji lokal.</p>
+            <form id="authForm" class="space-y-3">
+              ${state.authMode === "register" ? `<input id="authName" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Nama Lengkap" value="${state.authName}" required />` : ""}
+              <input id="authEmail" type="email" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Email" value="${state.authEmail}" required />
+              ${state.authMode !== "reset" ? `<input id="authPassword" type="password" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Password" value="${state.authPassword}" required />` : ""}
+              <button type="submit" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm">
+                ${state.authMode === "login" ? "Masuk (Sesi Persisten)" : state.authMode === "register" ? "Daftar Akun" : "Kirim Reset Password"}
               </button>
-            );
-          })}
-        </nav>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/70" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="relative w-72 max-w-[80vw] bg-[#0F172A] h-full flex flex-col border-r border-slate-800 z-10">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800">
-              <span className="font-black text-white text-sm">AI VIRAL <span className="text-yellow-400">CLIPPER</span></span>
-              <button onClick={() => setMobileMenuOpen(false)} className="p-2 text-slate-400"><X className="w-5 h-5" /></button>
+            </form>
+            <button id="googleBtn" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm">Masuk dengan Google</button>
+            <button id="localDemoBtn" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-200 border border-sky-500/30 text-xs font-semibold">Lanjut Mode Uji Lokal (Tanpa Login)</button>
+            <div class="flex justify-between text-xs text-slate-300 pt-1">
+              <button id="toggleAuthMode" class="hover:text-sky-300">${state.authMode === "login" ? "Belum punya akun? Daftar" : "Sudah punya akun? Login"}</button>
+              <button id="resetModeBtn" class="hover:text-amber-300">Lupa password?</button>
             </div>
-            <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => { setActiveTab(item.id); setMobileMenuOpen(false); }}
-                    className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-bold ${
-                      activeTab === item.id ? 'bg-blue-600 text-white' : 'text-slate-300'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" /> {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
+          </div>
         </div>
-      )}
+      `;
+    }
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 px-4 md:px-6 border-b border-slate-800/80 bg-[#0B1120]/90 backdrop-blur sticky top-0 z-30 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <span className="text-sm font-bold text-slate-200 hidden sm:inline">
-              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" /> UNLIMITED MODE
-            </span>
-            <button
-              onClick={() => setActiveTab('settings')}
-              className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 text-slate-950 font-black text-xs flex items-center justify-center cursor-pointer"
-            >
-              {user.name.slice(0, 1).toUpperCase()}
-            </button>
-          </div>
-        </header>
+    function renderMainContent() {
+      const totalDur = state.projects.reduce((s, p) => s + Number(p.source_duration_sec || 0), 0);
+      const totalBytes = state.projects.reduce((s, p) => s + Number(p.source_size_bytes || 0), 0);
+      const activeJobs = state.jobs.filter((j) => !["completed", "failed", "cancelled"].includes(j.status)).length;
+      const doneJobs = state.jobs.filter((j) => j.status === "completed").length;
+      const activeClip = state.clips.find((c) => c.id === state.activeClipId) || state.clips[0] || null;
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto">
-          {renderSection()}
-        </main>
-      </div>
+      if (state.activeMenu === "Admin Dashboard" && !isAdmin() && state.session) {
+        return `<div class="glass rounded-2xl p-6 text-rose-300 text-sm">Akses Admin Dashboard ditolak (role saat ini: ${state.profile?.role || "user"}).</div>`;
+      }
 
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-xs w-full pointer-events-none">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`pointer-events-auto px-4 py-3 rounded-xl border text-xs font-bold shadow-2xl flex items-center gap-2 ${
-              t.type === 'error'
-                ? 'bg-red-950/95 border-red-500/50 text-red-200'
-                : t.type === 'info'
-                ? 'bg-blue-950/95 border-blue-500/50 text-blue-200'
-                : 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200'
-            }`}
-          >
-            {t.type === 'error' ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
-            <span>{t.message}</span>
+      switch (state.activeMenu) {
+        case "Dashboard":
+          return `
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Total Video Diproses</div><div class="text-2xl font-bold text-sky-300 mt-1">${state.projects.length}</div></div>
+              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Total Klip Dihasilkan</div><div class="text-2xl font-bold text-amber-300 mt-1">${state.clips.length}</div></div>
+              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Total Durasi / Storage</div><div class="text-lg font-bold mt-1">${Math.round(totalDur)}s • ${formatBytes(totalBytes)}</div></div>
+              <div class="glass rounded-2xl p-4"><div class="text-xs text-slate-400">Aktif / Selesai</div><div class="text-2xl font-bold mt-1">${activeJobs} / ${doneJobs}</div></div>
+            </div>
+            <div class="glass rounded-2xl p-5 mt-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div class="text-xs text-sky-400 font-semibold">STATUS SERVER AI & INFRASTRUKTUR</div>
+                <div class="text-sm text-slate-200 mt-1">Supabase: <b>${state.supabase ? "Terhubung" : "Mode Lokal"}</b> • Worker API: <b>${state.backendUrl}</b></div>
+              </div>
+              <button data-goto="Buat Klip" class="px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm">GENERATE CLIPS</button>
+            </div>
+          `;
+
+        case "Buat Klip":
+          return `
+            <div class="grid lg:grid-cols-3 gap-5">
+              <div class="lg:col-span-2 glass rounded-2xl p-5 space-y-4">
+                <h2 class="text-lg font-bold text-amber-300">Input Video & Pengaturan Klip</h2>
+                <label id="dropZone" class="block border-2 border-dashed border-sky-500/50 rounded-2xl p-6 text-center cursor-pointer hover:bg-sky-500/10">
+                  <div class="text-sm font-semibold text-sky-300">Drag & Drop atau Klik Upload Multi-Video (MP4, MOV, MKV, WEBM)</div>
+                  <div class="text-xs text-slate-400 mt-1">${state.files.length ? state.files.map((f) => f.name).join(", ") : "Belum ada file dipilih"}</div>
+                  <input id="videoInput" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm" multiple class="hidden" />
+                </label>
+                <input id="sourceUrlInput" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Tempel URL YouTube / FB / IG / TikTok (fallback upload manual jika diblokir)" value="${state.sourceUrl}" />
+                <div class="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="text-xs text-slate-400">Jumlah Klip</label>
+                    <select id="clipCountSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                      ${[3,5,10,20,30,"custom"].map((v) => `<option value="${v}" ${String(state.clipCount)===String(v)?"selected":""}>${v==="custom"?"Custom":v+" klip"}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs text-slate-400">Durasi Klip</label>
+                    <select id="durationSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                      ${[15,30,45,60,90,120,"custom"].map((v) => `<option value="${v}" ${String(state.durationSec)===String(v)?"selected":""}>${v==="custom"?"Custom":v+" detik"}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs text-slate-400">Gaya Editing</label>
+                    <select id="styleSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                      ${STYLES.map((s) => `<option value="${s}" ${state.style===s?"selected":""}>${s}</option>`).join("")}
+                    </select>
+                  </div>
+                </div>
+                <div class="grid sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="text-xs text-slate-400">Aspect Ratio</label>
+                    <select id="ratioSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                      ${["9:16","16:9","1:1","4:5"].map((r) => `<option value="${r}" ${state.aspectRatio===r?"selected":""}>${r}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs text-slate-400">Resolusi Export</label>
+                    <select id="resSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                      ${["720p","1080p","2K","4K"].map((r) => `<option value="${r}" ${state.resolution===r?"selected":""}>${r}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-xs text-slate-400">Bahasa Subtitle</label>
+                    <select id="langSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
+                      <option value="id" ${state.language==="id"?"selected":""}>Indonesia</option>
+                      <option value="en" ${state.language==="en"?"selected":""}>English</option>
+                      <option value="auto" ${state.language==="auto"?"selected":""}>Auto Translate</option>
+                    </select>
+                  </div>
+                </div>
+                <button id="generateBtn" class="w-full py-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm">GENERATE CLIPS</button>
+              </div>
+              <div class="glass rounded-2xl p-5 space-y-3">
+                <h3 class="font-bold text-sky-300">Preview Sumber</h3>
+                ${state.files[0]
+                  ? `<video src="${URL.createObjectURL(state.files[0])}" controls playsinline class="w-full rounded-xl bg-black max-h-80"></video>`
+                  : `<div class="h-56 rounded-xl bg-slate-950/70 flex items-center justify-center text-xs text-slate-400">Preview muncul setelah upload video</div>`}
+              </div>
+            </div>
+          `;
+
+        case "Video Processing":
+          return `
+            <div class="glass rounded-2xl p-5 space-y-3">
+              <h2 class="text-lg font-bold text-amber-300">Antrean Render & Progress Real-Time</h2>
+              ${state.jobs.length ? state.jobs.map((j) => `
+                <div class="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2">
+                  <div class="flex justify-between text-sm"><b>Job ${String(j.id).slice(0,8)}</b><span class="text-sky-300 uppercase">${j.status} (${j.progress}%)</span></div>
+                  <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-sky-400" style="width:${j.progress}%"></div></div>
+                  <div class="text-xs text-slate-400">${j.stage_message || ""}</div>
+                </div>
+              `).join("") : `<p class="text-sm text-slate-400">Belum ada job rendering.</p>`}
+            </div>
+          `;
+
+        case "AI Subtitle":
+          return `
+            <div class="glass rounded-2xl p-5 space-y-3">
+              <h2 class="text-lg font-bold text-amber-300">Editor Subtitle SRT / VTT</h2>
+              <textarea id="srtEditor" rows="10" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 font-mono text-xs">${state.subtitleText}</textarea>
+              <div class="flex gap-2">
+                <button id="dlSrtBtn" class="px-4 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Download SRT</button>
+                <button id="dlVttBtn" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs">Download VTT</button>
+              </div>
+            </div>
+          `;
+
+        case "AI Thumbnail":
+          return `
+            <div class="glass rounded-2xl p-5 space-y-3 max-w-xl">
+              <h2 class="text-lg font-bold text-amber-300">AI Thumbnail Generator</h2>
+              <input id="thumbTitleInput" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" value="${state.thumbTitle}" placeholder="Judul Thumbnail" />
+              <input id="thumbSubInput" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" value="${state.thumbSubtitle}" placeholder="Subjudul / Hook" />
+              <div class="flex gap-2">
+                <button id="dlPngBtn" class="px-4 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs">Download PNG</button>
+                <button id="dlJpgBtn" class="px-4 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs">Download JPG</button>
+              </div>
+            </div>
+          `;
+
+        case "Download Center":
+        case "Media Library":
+          return `
+            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+              ${state.clips.length ? state.clips.map((c) => {
+                const signedVid = state.signedCache.get(`${BUCKETS.video}::${(c.video_storage_path||"").replace(/^\/+/,"")}::view`)?.url || c.preview_url || "";
+                return `
+                  <div class="glass rounded-2xl p-4 space-y-3">
+                    <div class="flex justify-between items-center"><b class="text-sm truncate">${c.title}</b><span class="text-xs px-2 py-0.5 rounded bg-amber-400/20 text-amber-300">Score ${c.viral_score}</span></div>
+                    ${signedVid ? `<video src="${signedVid}" controls playsinline class="w-full rounded-xl bg-black max-h-64"></video>` : `<div class="h-44 rounded-xl bg-slate-950 flex items-center justify-center text-xs text-slate-500">Menunggu file MP4</div>`}
+                    <div class="flex flex-wrap gap-2 text-xs">
+                      ${signedVid ? `<a href="${signedVid}" download="${c.title}.mp4" class="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Download MP4</a>` : ""}
+                      <button data-srt-clip="${c.id}" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-sky-500/30">Download SRT</button>
+                    </div>
+                  </div>
+                `;
+              }).join("") : `<div class="glass rounded-2xl p-6 text-sm text-slate-400">Belum ada klip tersedia.</div>`}
+            </div>
+          `;
+
+        case "Pengaturan Akun":
+          return `
+            <div class="glass rounded-2xl p-5 space-y-4 max-w-2xl">
+              <h2 class="text-lg font-bold text-amber-300">Konfigurasi Supabase & Backend Worker</h2>
+              <input id="cfgSbUrl" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="VITE_SUPABASE_URL" value="${state.supabaseUrl}" />
+              <input id="cfgSbKey" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="VITE_SUPABASE_ANON_KEY" value="${state.supabaseAnonKey}" />
+              <input id="cfgApiUrl" class="w-full p-3 rounded-xl bg-slate-950 border border-slate-700 text-sm" placeholder="Backend FastAPI URL" value="${state.backendUrl}" />
+              <button id="saveCfgBtn" class="px-5 py-2.5 rounded-xl bg-sky-500 text-slate-950 font-bold text-sm">Simpan & Hubungkan Ulang</button>
+            </div>
+          `;
+
+        case "Admin Dashboard":
+          return `
+            <div class="glass rounded-2xl p-5 space-y-4">
+              <h2 class="text-lg font-bold text-amber-300">Admin Control Panel</h2>
+              <div class="grid grid-cols-3 gap-3 text-sm">
+                <div class="p-3 rounded-xl bg-slate-950">Total User: <b>${state.adminUsers.length}</b></div>
+                <div class="p-3 rounded-xl bg-slate-950">Total Jobs: <b>${state.adminJobs.length}</b></div>
+                <div class="p-3 rounded-xl bg-slate-950">Failed Jobs: <b>${state.adminJobs.filter(j=>j.status==="failed").length}</b></div>
+              </div>
+              <div class="space-y-2">
+                ${state.adminUsers.map((u) => `
+                  <div class="flex justify-between items-center p-3 rounded-xl bg-slate-950 text-xs">
+                    <span>${u.email} (${u.role})</span>
+                    <button data-toggle-user="${u.id}" data-active="${u.is_active}" class="px-3 py-1 rounded bg-sky-500 text-slate-950 font-bold">${u.is_active ? "Nonaktifkan" : "Aktifkan"}</button>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          `;
+
+        case "Project Saya":
+          return `<div class="glass rounded-2xl p-5 space-y-2">${state.projects.map(p => `<div class="p-3 rounded-xl bg-slate-950 flex justify-between text-sm"><span>${p.title}</span><span class="text-sky-300">${p.status}</span></div>`).join("") || "Belum ada project."}</div>`;
+
+        case "Riwayat Aktivitas":
+          return `<div class="glass rounded-2xl p-5 space-y-2">${state.logs.map(l => `<div class="p-3 rounded-xl bg-slate-950 flex justify-between text-xs"><span>${l.action}</span><span class="text-slate-400">${new Date(l.created_at).toLocaleString("id-ID")}</span></div>`).join("") || "Belum ada aktivitas."}</div>`;
+
+        default:
+          return `<div class="glass rounded-2xl p-5 space-y-2"><h2 class="font-bold text-amber-300">${state.activeMenu}</h2><p class="text-sm text-slate-300">Preset aktif: <b>${state.style}</b> • Rasio <b>${state.aspectRatio}</b> • Resolusi <b>${state.resolution}</b>. Klip terpilih: <b>${activeClip?.title || "-"}</b>.</p></div>`;
+      }
+    }
+
+    function render() {
+      const root = document.getElementById("app");
+      const showGate = Boolean(state.supabase && !state.session);
+      if (showGate) {
+        root.innerHTML = `${state.toast ? `<div class="fixed top-4 right-4 z-50 px-4 py-3 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs shadow-xl">${state.toast.msg}</div>` : ""}${renderAuthScreen()}`;
+      } else {
+        root.innerHTML = `
+          ${state.toast ? `<div class="fixed top-4 right-4 z-50 px-4 py-3 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs shadow-xl">${state.toast.msg}</div>` : ""}
+          <div class="min-h-screen flex">
+            <aside class="${state.sidebarOpen ? "fixed inset-y-0 left-0 z-40" : "hidden"} md:block w-64 glass border-r border-sky-500/20 p-4 space-y-2">
+              <div class="text-sm font-extrabold text-amber-300 px-2 pb-2 border-b border-slate-800">CLIPPER UNLIMITED</div>
+              <nav class="space-y-1">
+                ${MENUS.map((m) => `
+                  <button data-menu="${m}" class="w-full text-left px-3 py-2.5 rounded-xl text-xs font-semibold ${state.activeMenu === m ? "bg-sky-500 text-slate-950" : "text-slate-300 hover:bg-slate-800/70"}">${m}</button>
+                `).join("")}
+              </nav>
+            </aside>
+            <div class="flex-1 flex flex-col min-w-0">
+              <header class="glass border-b border-sky-500/20 px-4 py-3 flex items-center justify-between gap-3 sticky top-0 z-30">
+                <div class="flex items-center gap-3">
+                  <button id="menuToggleBtn" class="md:hidden px-3 py-2 rounded-lg bg-slate-800 text-xs">Menu</button>
+                  <div>
+                    <div class="text-xs text-sky-400 font-bold">${state.activeMenu}</div>
+                    <div class="text-xs text-slate-300">${state.session?.user?.email || "Mode Uji Lokal"} ${isAdmin() ? "• ADMIN" : ""}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button data-goto="Pengaturan Akun" class="px-3 py-2 rounded-lg bg-slate-800 text-xs text-sky-300">Config</button>
+                  ${state.session ? `<button id="logoutBtn" class="px-3 py-2 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs">Logout</button>` : ""}
+                </div>
+              </header>
+              <main class="p-4 md:p-6 flex-1">${renderMainContent()}</main>
+            </div>
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+        `;
+      }
+      bindEvents();
+    }
+
+    function bindEvents() {
+      document.getElementById("authForm")?.addEventListener("submit", (e) => {
+        state.authEmail = document.getElementById("authEmail")?.value || "";
+        state.authPassword = document.getElementById("authPassword")?.value || "";
+        state.authName = document.getElementById("authName")?.value || "";
+        handleAuthSubmit(e);
+      });
+      document.getElementById("googleBtn")?.addEventListener("click", handleGoogleLogin);
+      document.getElementById("localDemoBtn")?.addEventListener("click", () => {
+        state.supabaseUrl = "";
+        state.supabaseAnonKey = "";
+        state.supabase = null;
+        notify("Masuk Mode Uji Lokal.", "info");
+        render();
+      });
+      document.getElementById("toggleAuthMode")?.addEventListener("click", () => {
+        state.authMode = state.authMode === "login" ? "register" : "login";
+        render();
+      });
+      document.getElementById("resetModeBtn")?.addEventListener("click", () => {
+        state.authMode = "reset";
+        render();
+      });
+      document.getElementById("menuToggleBtn")?.addEventListener("click", () => {
+        state.sidebarOpen = !state.sidebarOpen;
+        render();
+      });
+      document.getElementById("logoutBtn")?.addEventListener("click", handleLogout);
+
+      document.querySelectorAll("[data-menu], [data-goto]").forEach((el) => {
+        el.addEventListener("click", async () => {
+          state.activeMenu = el.dataset.menu || el.dataset.goto;
+          state.sidebarOpen = false;
+          if (state.supabase && state.session) await refreshSupabaseData();
+          render();
+        });
+      });
+
+      document.getElementById("videoInput")?.addEventListener("change", (e) => {
+        state.files = Array.from(e.target.files || []);
+        render();
+      });
+      const dz = document.getElementById("dropZone");
+      if (dz) {
+        dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("bg-sky-500/15"); });
+        dz.addEventListener("dragleave", () => dz.classList.remove("bg-sky-500/15"));
+        dz.addEventListener("drop", (e) => {
+          e.preventDefault();
+          state.files = Array.from(e.dataTransfer.files || []);
+          render();
+        });
+      }
+
+      document.getElementById("generateBtn")?.addEventListener("click", () => {
+        state.sourceUrl = document.getElementById("sourceUrlInput")?.value || "";
+        state.clipCount = document.getElementById("clipCountSel")?.value || 5;
+        state.durationSec = document.getElementById("durationSel")?.value || 45;
+        state.style = document.getElementById("styleSel")?.value || "Viral TikTok";
+        state.aspectRatio = document.getElementById("ratioSel")?.value || "9:16";
+        state.resolution = document.getElementById("resSel")?.value || "1080p";
+        state.language = document.getElementById("langSel")?.value || "id";
+        generateClips();
+      });
+
+      document.getElementById("dlSrtBtn")?.addEventListener("click", () => {
+        state.subtitleText = document.getElementById("srtEditor")?.value || state.subtitleText;
+        downloadTextFile("subtitle-clip.srt", state.subtitleText);
+      });
+      document.getElementById("dlVttBtn")?.addEventListener("click", () => {
+        state.subtitleText = document.getElementById("srtEditor")?.value || state.subtitleText;
+        const vtt = "WEBVTT\n\n" + state.subtitleText.replace(/(\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+        downloadTextFile("subtitle-clip.vtt", vtt);
+      });
+
+      document.getElementById("dlPngBtn")?.addEventListener("click", () => {
+        state.thumbTitle = document.getElementById("thumbTitleInput")?.value || "";
+        state.thumbSubtitle = document.getElementById("thumbSubInput")?.value || "";
+        generateThumbnailPng("png");
+      });
+      document.getElementById("dlJpgBtn")?.addEventListener("click", () => {
+        state.thumbTitle = document.getElementById("thumbTitleInput")?.value || "";
+        state.thumbSubtitle = document.getElementById("thumbSubInput")?.value || "";
+        generateThumbnailPng("jpg");
+      });
+
+      document.querySelectorAll("[data-srt-clip]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const clip = state.clips.find((c) => c.id === btn.dataset.srtClip);
+          if (clip) downloadTextFile(`${clip.title}.srt`, clip.srt_text || "");
+        });
+      });
+
+      document.getElementById("saveCfgBtn")?.addEventListener("click", async () => {
+        state.supabaseUrl = (document.getElementById("cfgSbUrl")?.value || "").trim();
+        state.supabaseAnonKey = (document.getElementById("cfgSbKey")?.value || "").trim();
+        state.backendUrl = (document.getElementById("cfgApiUrl")?.value || "http://127.0.0.1:8000").trim();
+        localStorage.setItem("amp_sb_url", state.supabaseUrl);
+        localStorage.setItem("amp_sb_key", state.supabaseAnonKey);
+        localStorage.setItem("amp_api_url", state.backendUrl);
+        await bootAuth();
+        notify("Konfigurasi disimpan.", "success");
+        render();
+      });
+
+      document.querySelectorAll("[data-toggle-user]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!state.supabase) return;
+          const uid = btn.dataset.toggleUser;
+          const next = btn.dataset.active !== "true";
+          const { error } = await state.supabase.from("profiles").update({ is_active: next }).eq("id", uid);
+          if (error) return notify(error.message, "error");
+          await refreshSupabaseData();
+          notify("Status user diperbarui.", "success");
+        });
+      });
+    }
+
+    render();
+    bootAuth();
+  </script>
+</body>
+</html>
