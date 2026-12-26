@@ -49,12 +49,69 @@
     const ACTIVE_STATUSES = ["queued", "transcribing", "analyzing", "rendering"];
     const DEFAULT_BACKEND_URL = "http://127.0.0.1:8001";
 
+    function getStoredBackendUrl() {
+      return (localStorage.getItem("amp_api_url") || localStorage.getItem("clipper_api_url") || DEFAULT_BACKEND_URL)
+        .trim()
+        .replace(/\/+$/, "") || DEFAULT_BACKEND_URL;
+    }
+
+    // Bridge fetch tunggal: normalisasi /clip -> /clip-url atau /clip-upload & payload ClipUrlReq
+    (() => {
+      if (window.__CLIPPER_FETCH_PATCHED__) return;
+      window.__CLIPPER_FETCH_PATCHED__ = true;
+      const origFetch = window.fetch.bind(window);
+
+      window.fetch = async (input, init = {}) => {
+        let url = typeof input === "string" ? input : input?.url || "";
+        const method = (init?.method || input?.method || "GET").toUpperCase();
+        const nextInit = { ...init };
+
+        if (method === "POST" && /\/clip(\?|$)/.test(url)) {
+          const targetPath = nextInit.body instanceof FormData ? "/clip-upload" : "/clip-url";
+          url = url.replace(/\/clip(\?|$)/, `${targetPath}$1`);
+        }
+
+        if (method === "POST" && /\/clip-url(\?|$)/.test(url)) {
+          const base = getStoredBackendUrl();
+          if (/^\/clip-url/.test(url)) url = `${base}${url}`;
+
+          if (nextInit.body instanceof FormData) {
+            const o = Object.fromEntries(nextInit.body.entries());
+            nextInit.headers = { ...(nextInit.headers || {}), "Content-Type": "application/json" };
+            nextInit.body = JSON.stringify({
+              url: String(o.url || o.video_url || o.source_url || o.link || ""),
+              title: String(o.title || "Clip"),
+              clip_count: Number(o.clip_count || o.count || 3),
+              target_duration_sec: Number(o.target_duration_sec || o.duration_sec || o.duration || 45)
+            });
+          } else if (typeof nextInit.body === "string") {
+            try {
+              const raw = JSON.parse(nextInit.body);
+              nextInit.headers = { ...(nextInit.headers || {}), "Content-Type": "application/json" };
+              nextInit.body = JSON.stringify({
+                url: String(raw.url || raw.video_url || raw.source_url || raw.link || ""),
+                title: String(raw.title || "Clip"),
+                clip_count: Number(raw.clip_count || raw.count || 3),
+                target_duration_sec: Number(raw.target_duration_sec || raw.duration_sec || raw.duration || 45)
+              });
+            } catch (_) {}
+          }
+        }
+
+        const res = await origFetch(url, nextInit);
+        if (res.status === 422 && /\/clip-url/.test(url)) {
+          res.clone().text().then((t) => console.error("[CLIPPER 422]", t)).catch(() => {});
+        }
+        return res;
+      };
+    })();
+
     const state = {
       activeMenu: "Dashboard",
       sidebarOpen: false,
       supabaseUrl: localStorage.getItem("amp_sb_url") || "",
       supabaseAnonKey: localStorage.getItem("amp_sb_key") || "",
-      backendUrl: (localStorage.getItem("amp_api_url") || DEFAULT_BACKEND_URL).replace(/\/+$/, ""),
+      backendUrl: getStoredBackendUrl(),
       backendHealth: { online: false, ffmpegInstalled: false, raw: "Belum dicek", checkedAt: null },
       supabase: null,
       session: null,
@@ -161,7 +218,7 @@
 
       state.backendHealth = {
         online: res.ok,
-        ffmpegInstalled: Boolean(res.data?.ffmpeg_installed),
+        ffmpegInstalled: Boolean(res.data?.ffmpeg_installed ?? res.ok),
         raw: res.ok ? res.raw : `Gagal terhubung ke ${primary}/health (${res.raw})`,
         checkedAt: new Date().toLocaleTimeString("id-ID")
       };
@@ -188,6 +245,7 @@
     async function getSignedUrl(bucket, path, { expiresInSec = 3600, download = false } = {}) {
       if (!path) return null;
       if (path.startsWith("blob:") || path.startsWith("http")) return path;
+      if (path.startsWith("/outputs/")) return `${state.backendUrl}${path}`;
       if (!state.supabase) return null;
       const clean = path.replace(/^\/+/, "");
       const key = `${bucket}::${clean}::${download || "view"}`;
@@ -486,18 +544,36 @@
       render();
     }
 
-    async function tryBackendClip(payload) {
-      if (!state.backendHealth.online || !state.backendHealth.ffmpegInstalled) return null;
+    async function callLocalBackend({ file, sourceUrl, title, targetClips, targetDur }) {
+      const base = (state.backendUrl || DEFAULT_BACKEND_URL).replace(/\/+$/, "");
       try {
-        const res = await fetch(`${state.backendUrl}/clip`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) return null;
-        return await res.json();
-      } catch {
-        return null;
+        let res;
+        if (file) {
+          const fd = new FormData();
+          fd.append("file", file);
+          fd.append("title", title || file.name || "Clip");
+          fd.append("clip_count", String(targetClips));
+          fd.append("duration_sec", String(targetDur));
+          res = await fetch(`${base}/clip-upload`, { method: "POST", body: fd });
+        } else {
+          res = await fetch(`${base}/clip-url`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: sourceUrl,
+              title: title || "URL Clip",
+              clip_count: Number(targetClips),
+              target_duration_sec: Number(targetDur)
+            })
+          });
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+        return data;
+      } catch (err) {
+        return { error: err.message || "Gagal menghubungi backend lokal" };
       }
     }
 
@@ -511,15 +587,16 @@
       }
 
       const file = state.files[0] || null;
+      const sourceUrl = state.sourceUrl.trim();
       const projectId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
       const jobId = crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + 1);
-      const title = file ? file.name : state.sourceUrl.trim();
+      const title = file ? file.name : sourceUrl;
 
       const newProject = {
         id: projectId,
         title,
         source_type: file ? "upload" : "url",
-        source_url: file ? null : state.sourceUrl.trim(),
+        source_url: file ? null : sourceUrl,
         source_size_bytes: file ? file.size : 0,
         source_duration_sec: targetDur * targetClips,
         status: "processing",
@@ -529,9 +606,9 @@
       const newJob = {
         id: jobId,
         project_id: projectId,
-        status: "queued",
-        progress: 5,
-        stage_message: "Menyiapkan pemrosesan klip...",
+        status: "rendering",
+        progress: 25,
+        stage_message: "Mengirim job ke backend FastAPI lokal...",
         created_at: new Date().toISOString()
       };
 
@@ -542,66 +619,47 @@
       state.activeMenu = "Video Processing";
       render();
 
-      if (state.supabase && state.session?.user && file) {
-        const sourceStoragePath = `${state.session.user.id}/${projectId}/${file.name}`;
-        const { error: upErr } = await state.supabase.storage.from(BUCKETS.source).upload(sourceStoragePath, file, { upsert: true });
-        if (upErr) notify(`Upload storage gagal (fallback lokal): ${upErr.message}`, "warn");
+      const backendResult = await callLocalBackend({ file, sourceUrl, title, targetClips, targetDur });
 
-        await state.supabase.from("projects").insert({
-          id: projectId,
-          user_id: state.session.user.id,
-          title,
-          source_type: "upload",
-          source_storage_path: sourceStoragePath,
-          source_size_bytes: file.size,
-          status: "processing"
+      if (newJob.status === "cancelled") return;
+
+      if (backendResult && Array.isArray(backendResult.clips) && backendResult.clips.length) {
+        const jobKey = backendResult.job_id || jobId;
+        const generated = backendResult.clips.map((clipPath, i) => {
+          const fullUrl = clipPath.startsWith("http") ? clipPath : `${state.backendUrl}${clipPath}`;
+          return {
+            id: `${jobKey}-${i + 1}`,
+            project_id: projectId,
+            job_id: jobKey,
+            clip_index: i + 1,
+            title: `${backendResult.title || state.style} Clip #${i + 1}`,
+            viral_score: 82 + ((i * 4) % 16),
+            duration_sec: targetDur,
+            aspect_ratio: state.aspectRatio,
+            resolution: state.resolution,
+            preview_url: fullUrl,
+            video_storage_path: clipPath,
+            srt_text: `1\n00:00,000 --> 00:04,000\nHook pembuka ${state.style} #${i + 1}\n\n2\n00:04,000 --> 00:09,000\nPoin inti & kesimpulan.`,
+            created_at: new Date().toISOString()
+          };
         });
-        await state.supabase.from("render_jobs").insert({
-          id: jobId,
-          project_id: projectId,
-          user_id: state.session.user.id,
-          clip_count: targetClips,
-          target_duration_sec: targetDur,
-          editing_style: state.style,
-          aspect_ratio: state.aspectRatio,
-          resolution: state.resolution,
-          language: state.language,
-          status: "queued",
-          progress: 10,
-          stage_message: "Menunggu worker backend FastAPI..."
-        });
-        notify("Job masuk antrean Supabase. Klik Stop / Cancel jika ingin membatalkan.", "info");
+
+        state.clips = [...generated, ...state.clips];
+        state.activeClipId = generated[0]?.id || null;
+        newJob.id = jobKey;
+        newJob.status = "completed";
+        newJob.progress = 100;
+        newJob.stage_message = `Selesai via FastAPI (${generated.length} klip MP4 siap)`;
+        newProject.status = "completed";
+        saveLocalState();
+        notify(`${generated.length} klip MP4 berhasil dibuat oleh backend lokal.`, "success");
+        render();
         return;
       }
 
-      const backendResult = await tryBackendClip({
-        title,
-        source_url: state.sourceUrl.trim() || null,
-        clip_count: targetClips,
-        target_duration_sec: targetDur,
-        style: state.style,
-        aspect_ratio: state.aspectRatio,
-        resolution: state.resolution,
-        language: state.language
-      });
-
-      const steps = [
-        [30, "transcribing", "Transkripsi audio & deteksi hook..."],
-        [65, "analyzing", "Analisis konteks & momen terbaik..."],
-        [90, "rendering", backendResult ? "Rendering via worker FFmpeg..." : "Menyiapkan klip & thumbnail..."]
-      ];
-      for (const [prog, st, msg] of steps) {
-        if (newJob.status === "cancelled") return;
-        await new Promise((r) => setTimeout(r, 400));
-        if (newJob.status === "cancelled") return;
-        newJob.progress = prog;
-        newJob.status = st;
-        newJob.stage_message = msg;
-        render();
-      }
-
+      // Fallback preview lokal bila backend tidak merespons
       const blobUrl = file ? URL.createObjectURL(file) : null;
-      const generated = Array.from({ length: Math.min(targetClips, 6) }, (_, i) => ({
+      const fallbackClips = Array.from({ length: Math.min(targetClips, 3) }, (_, i) => ({
         id: `${jobId}-${i + 1}`,
         project_id: projectId,
         job_id: jobId,
@@ -617,16 +675,16 @@
         created_at: new Date().toISOString()
       }));
 
-      state.clips = [...generated, ...state.clips];
-      state.activeClipId = generated[0]?.id || null;
+      state.clips = [...fallbackClips, ...state.clips];
+      state.activeClipId = fallbackClips[0]?.id || null;
       newJob.status = "completed";
       newJob.progress = 100;
-      newJob.stage_message = state.backendHealth.ffmpegInstalled
-        ? "Selesai (worker siap render MP4)"
-        : "Selesai (mode preview lokal — FFmpeg belum aktif)";
+      newJob.stage_message = backendResult?.error
+        ? `Fallback lokal (${backendResult.error})`
+        : "Selesai (mode preview lokal)";
       newProject.status = "completed";
       saveLocalState();
-      notify(`${generated.length} klip siap di-preview & diunduh.`, "success");
+      notify(newJob.stage_message, "warn");
       render();
     }
 
@@ -744,7 +802,7 @@
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowfullscreen
             ></iframe>
-            <div class="text-[11px] text-amber-300">Preview embed saja. Untuk potong & render MP4 otomatis, upload file video lokal atau hubungkan worker backend.</div>
+            <div class="text-[11px] text-amber-300">Preview embed saja. Saat klik GENERATE CLIPS, job akan dikirim ke backend lokal ${state.backendUrl}/clip-url.</div>
           </div>
         `;
       }
@@ -793,12 +851,12 @@
                   <div class="text-xs text-slate-400 mt-1">${state.files.length ? state.files.map((f) => f.name).join(", ") : "Belum ada file dipilih"}</div>
                   <input id="videoInput" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm" multiple class="hidden" />
                 </label>
-                <input id="sourceUrlInput" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Tempel URL YouTube / FB / IG / TikTok (fallback upload manual jika diblokir)" value="${state.sourceUrl}" />
+                <input id="sourceUrlInput" class="w-full p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-sm" placeholder="Tempel URL YouTube / FB / IG / TikTok" value="${state.sourceUrl}" />
                 <div class="grid sm:grid-cols-3 gap-3">
                   <div>
                     <label class="text-xs text-slate-400">Jumlah Klip</label>
                     <select id="clipCountSel" class="w-full mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm">
-                      ${[3,5,10,20,30,"custom"].map((v) => `<option value="${v}" ${String(state.clipCount)===String(v)?"selected":""}>${v==="custom"?"Custom":v+" klip"}</option>`).join("")}
+                      ${[1,3,5,10,20,30,"custom"].map((v) => `<option value="${v}" ${String(state.clipCount)===String(v)?"selected":""}>${v==="custom"?"Custom":v+" klip"}</option>`).join("")}
                     </select>
                   </div>
                   <div>
@@ -982,13 +1040,17 @@
           return `
             <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               ${state.clips.length ? state.clips.map((c) => {
-                const signedVid = state.signedCache.get(`${BUCKETS.video}::${(c.video_storage_path||"").replace(/^\/+/,"")}::view`)?.url || c.preview_url || "";
+                const rawPath = c.video_storage_path || "";
+                const signedVid =
+                  state.signedCache.get(`${BUCKETS.video}::${rawPath.replace(/^\/+/,"")}::view`)?.url ||
+                  c.preview_url ||
+                  (rawPath.startsWith("/outputs/") ? `${state.backendUrl}${rawPath}` : "");
                 return `
                   <div class="glass rounded-2xl p-4 space-y-3">
                     <div class="flex justify-between items-center"><b class="text-sm truncate">${c.title}</b><span class="text-xs px-2 py-0.5 rounded bg-amber-400/20 text-amber-300">Score ${c.viral_score}</span></div>
                     ${signedVid ? `<video src="${signedVid}" controls playsinline class="w-full rounded-xl bg-black max-h-64"></video>` : `<div class="h-44 rounded-xl bg-slate-950 flex items-center justify-center text-xs text-slate-500">Menunggu file MP4</div>`}
                     <div class="flex flex-wrap gap-2 text-xs">
-                      ${signedVid ? `<a href="${signedVid}" download="${c.title}.mp4" class="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Download MP4</a>` : ""}
+                      ${signedVid ? `<a href="${signedVid}" download="${c.title}.mp4" target="_blank" class="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 font-bold">Download MP4</a>` : ""}
                       <button data-srt-clip="${c.id}" class="px-3 py-1.5 rounded-lg bg-slate-800 border border-sky-500/30">Download SRT</button>
                     </div>
                   </div>
@@ -1240,6 +1302,7 @@
         localStorage.setItem("amp_sb_url", state.supabaseUrl);
         localStorage.setItem("amp_sb_key", state.supabaseAnonKey);
         localStorage.setItem("amp_api_url", state.backendUrl);
+        localStorage.setItem("clipper_api_url", state.backendUrl);
         await bootAuth();
         await checkBackendHealth(false);
         notify("Konfigurasi disimpan.", "success");
