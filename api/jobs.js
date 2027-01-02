@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   try {
     if (req.method === 'GET') {
-      const rows = await selectRows('jobs', 'select=*&order=created_at.desc&limit=50');
+      const rows = await selectRows('studio_jobs', 'select=*&order=created_at.desc&limit=50');
       res.status(200).json({ jobs: rows });
       return;
     }
@@ -35,13 +35,12 @@ export default async function handler(req, res) {
     if (!RESOLUTIONS.includes(resolution)) return res.status(400).json({ error: 'resolution tidak valid' });
     if (!FPS_OPTIONS.includes(fps)) return res.status(400).json({ error: 'fps tidak valid' });
 
-    // Pekerjaan hanya dibuat sebagai antrean. Tidak ada tahap yang dianggap selesai di sini.
-    const project = await insertRow('projects', {
+    const project = await insertRow('studio_projects', {
       owner_id: body.ownerId || '00000000-0000-0000-0000-000000000000',
       name: String(body.name || prompt.slice(0, 60)),
       ratio, resolution, fps, status: 'queued'
     });
-    const job = await insertRow('jobs', {
+    const job = await insertRow('studio_jobs', {
       project_id: project.id,
       owner_id: project.owner_id,
       stage: STAGES[0],
