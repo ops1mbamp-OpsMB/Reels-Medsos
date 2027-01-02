@@ -102,7 +102,7 @@
 
         <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-studio-900/80 border border-slate-700/70 text-[11px] text-slate-300">
           <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-400"></i>
-          <span>Mode Lokal · API Eksternal Perlu Konfigurasi</span>
+          <span id="backendStatusText">Memeriksa backend…</span>
         </div>
 
         <button id="newProjectQuickBtn" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-sky-950/60">
@@ -941,6 +941,7 @@ create policy "Users read own usage" on usage_logs
 
     const STATUS_LIST = ['Semua', 'Sedang Diproses', 'Siap', 'Perlu Dicek', 'Gagal', 'Selesai'];
     const STATUS_STYLE = {
+      'Draft':           'bg-slate-500/20 text-slate-300 border-slate-400/40',
       'Sedang Diproses': 'bg-sky-500/20 text-sky-300 border-sky-400/40',
       'Siap':            'bg-indigo-500/20 text-indigo-300 border-indigo-400/40',
       'Perlu Dicek':     'bg-amber-500/20 text-amber-300 border-amber-400/40',
@@ -1229,7 +1230,23 @@ create policy "Users read own usage" on usage_logs
       return est;
     }
 
-    function generateStoryboard() {
+    async function submitToBackend(payload) {
+      try {
+        const r = await fetch('/api/jobs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await r.json().catch(() => ({}));
+        if (r.status === 202) return { tone: 'success', message: 'Pekerjaan masuk antrean backend. Worker akan memproses tiap tahap.', jobId: data.job && data.job.id };
+        if (r.status === 503) return { tone: 'warn', message: `Belum bisa diproses: ${data.error || 'konfigurasi backend belum lengkap'}. Storyboard disimpan sebagai draft.` };
+        return { tone: 'error', message: `Backend menolak permintaan: ${data.error || 'HTTP ' + r.status}. Storyboard disimpan sebagai draft.` };
+      } catch (e) {
+        return { tone: 'warn', message: 'Backend tidak terhubung. Storyboard disimpan sebagai draft lokal.' };
+      }
+    }
+
+    async function generateStoryboard() {
       const name = document.getElementById('genProjectName').value.trim() || 'Proyek Video AI Baru';
       const script = document.getElementById('genScriptInput').value.trim();
       if (!script) { showToast('Masukkan naskah cerita atau prompt terlebih dahulu.', 'error'); return; }
@@ -1244,6 +1261,9 @@ create policy "Users read own usage" on usage_logs
       const fps = parseInt(document.getElementById('genFpsSelect').value, 10);
       const charLock = `${document.getElementById('genCharacter').value} · ${document.getElementById('genWardrobe').value} · ${document.getElementById('genLocation').value}`;
 
+      // Kirim pekerjaan ke backend terlebih dahulu. Status lokal tidak boleh mendahului hasilnya.
+      const backend = await submitToBackend({ name, prompt: script, ratio, resolution: res, fps, totalDuration: totalDur, sceneCount: count });
+
       const sentences = script.split(/[.!?\n]+/).map(s => s.trim()).filter(Boolean);
       const perSceneDur = Math.max(3, Math.round(totalDur / count));
       const projId = 'proj-' + Date.now();
@@ -1252,7 +1272,7 @@ create policy "Users read own usage" on usage_logs
       state.projects.unshift({
         id: projId, name, template: tpl.name, ratio, resolution: res, fps,
         date: '2027-01-02', dateBucket: 'today', favorite: false,
-        status: 'Sedang Diproses', fileSizeMb: Math.round(totalDur * 0.9 * 10) / 10
+        status: 'Draft', fileSizeMb: Math.round(totalDur * 0.9 * 10) / 10
       });
 
       const created = [];
@@ -1270,8 +1290,8 @@ create policy "Users read own usage" on usage_logs
           subtitle: line,
           duration: perSceneDur,
           employeeId: empCycle[i % empCycle.length],
-          status: i === 0 ? 'Sedang Diproses' : 'Siap',
-          progress: i === 0 ? 18 : 100,
+          status: 'Draft',
+          progress: 0,
           thumb: thumbPool[i % thumbPool.length],
           date: '2027-01-02',
           dateBucket: 'today'
@@ -1280,8 +1300,7 @@ create policy "Users read own usage" on usage_logs
         created.push(scObj);
       }
 
-      const est = updateCostEstimate();
-      state.creditsUsed += est;
+      updateCostEstimate();
       state.lastStoryboard = created;
       state.activeProjectId = projId;
       state.activeSceneIndex = 0;
@@ -1289,7 +1308,7 @@ create policy "Users read own usage" on usage_logs
       document.getElementById('storyboardMeta').textContent = `${count} adegan · ${totalDur} detik · ${tpl.name} · ${ratio} · ${res}`;
       renderStoryboardCards();
       renderDashboard();
-      showToast(`Storyboard "${name}" (${count} adegan) berhasil dibuat dan masuk antrean!`, 'success');
+      showToast(backend.message, backend.tone);
     }
 
     function renderStoryboardCards() {
@@ -1636,41 +1655,30 @@ create policy "Users read own usage" on usage_logs
 
       document.getElementById('reportTitle').textContent = hasFailed
         ? 'Pemeriksaan QC menemukan adegan gagal yang perlu diulang.'
-        : 'Produksi video berhasil diselesaikan.';
+        : 'Render final belum dijalankan oleh backend.';
 
       document.getElementById('reportMetaGrid').innerHTML = `
         <div class="p-2.5 rounded-xl bg-studio-950/80 border border-slate-800"><div class="text-slate-400">Nama Proyek</div><div class="font-bold text-white mt-0.5">${proj.name}</div></div>
         <div class="p-2.5 rounded-xl bg-studio-950/80 border border-slate-800"><div class="text-slate-400">Jumlah Adegan</div><div class="font-bold text-white mt-0.5">${pScenes.length} adegan</div></div>
         <div class="p-2.5 rounded-xl bg-studio-950/80 border border-slate-800"><div class="text-slate-400">Total Durasi</div><div class="font-bold text-white mt-0.5">${formatTime(totalDur)} (${totalDur} detik)</div></div>
-        <div class="p-2.5 rounded-xl bg-studio-950/80 border border-slate-800"><div class="text-slate-400">Resolusi & Status</div><div class="font-bold ${hasFailed ? 'text-rose-300' : 'text-emerald-300'} mt-0.5">${proj.resolution} · ${hasFailed ? 'Perlu Perbaikan' : 'Terverifikasi (Simulasi)'}</div></div>
+        <div class="p-2.5 rounded-xl bg-studio-950/80 border border-slate-800"><div class="text-slate-400">Resolusi & Status</div><div class="font-bold ${hasFailed ? 'text-rose-300' : 'text-amber-300'} mt-0.5">${proj.resolution} · ${hasFailed ? 'Perlu Perbaikan' : 'Belum Dirender'}</div></div>
         <div class="col-span-2 p-2.5 rounded-xl bg-studio-950/80 border border-slate-800"><div class="text-slate-400">Lokasi File Final (Backend FFmpeg)</div><div class="font-mono text-[11px] text-sky-300 mt-0.5">/storage/renders/${proj.id}/final_${proj.resolution}.mp4</div></div>
       `;
 
-      const qcChecks = [
-        ['Video dapat diputar', !hasFailed],
-        ['Tidak ada file rusak', !hasFailed],
-        ['Audio tersinkron', state.editor.audioSync],
-        ['Subtitle sesuai narasi', state.editor.subtitle],
-        ['Durasi sesuai permintaan', true],
-        ['Resolusi sesuai pengaturan', true],
-        ['Adegan tidak hilang', pScenes.length > 0],
-        ['Transisi berjalan', state.editor.transition],
-        ['Konsistensi karakter terjaga', true]
+      // QC sungguhan hanya bisa dijalankan oleh backend worker terhadap file render.
+      // Sampai itu tersedia, setiap pemeriksaan ditandai "Belum Diperiksa".
+      const qcLabels = [
+        'Video dapat diputar', 'Tidak ada file rusak', 'Audio tersinkron',
+        'Subtitle sesuai narasi', 'Durasi sesuai permintaan', 'Resolusi sesuai pengaturan',
+        'Adegan tidak hilang', 'Transisi berjalan', 'Konsistensi karakter terjaga'
       ];
-      document.getElementById('reportQcList').innerHTML = qcChecks.map(([label, ok]) => `
+      document.getElementById('reportQcList').innerHTML = qcLabels.map(label => `
         <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-studio-950/60 border border-slate-800">
-          <i data-lucide="${ok ? 'check-circle-2' : 'x-circle'}" class="w-3.5 h-3.5 ${ok ? 'text-emerald-400' : 'text-rose-400'} shrink-0"></i>
-          <span class="${ok ? 'text-slate-200' : 'text-rose-300'}">${label}</span>
+          <i data-lucide="circle-dashed" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+          <span class="text-slate-300">${label}</span>
+          <span class="ml-auto text-[10px] text-amber-300">Belum Diperiksa</span>
         </div>`).join('');
-
-      if (!hasFailed) {
-        proj.status = 'Selesai';
-        state.renderHistory.unshift({
-          id: 'rnd-' + Date.now(), project: proj.name,
-          date: '2027-01-02 (Baru)', duration: formatTime(totalDur),
-          res: proj.resolution, status: 'Selesai'
-        });
-      }
+      // Status proyek tidak diubah menjadi Selesai dan tidak ditambahkan ke riwayat render.
 
       const modal = document.getElementById('reportModal');
       modal.classList.remove('hidden');
@@ -1710,13 +1718,9 @@ create policy "Users read own usage" on usage_logs
         if (!state.queueRunning) return;
         let changed = false;
         state.scenes.forEach(sc => {
-          if (sc.status === 'Sedang Diproses') {
-            sc.progress = Math.min(100, sc.progress + Math.floor(Math.random() * 8 + 4));
+          // Progres hanya boleh berasal dari backend job. Tidak ada kemajuan palsu di browser.
+          if (sc.status === 'Sedang Diproses' && sc.jobSource === 'backend') {
             changed = true;
-            if (sc.progress >= 100) {
-              sc.status = 'Selesai';
-              addHistory(getEmployee(sc.employeeId).name, `Adegan #${sc.number} (${sc.title}) selesai diproses.`);
-            }
           }
         });
         if (changed && state.activeTab === 'dashboard') renderDashboard();
@@ -1827,7 +1831,7 @@ create policy "Users read own usage" on usage_logs
         showToast(`Durasi Adegan #${sc.number} dipangkas menjadi ${sc.duration} detik.`, 'info');
       });
       document.getElementById('tlMergeBtn').addEventListener('click', () => {
-        showToast('Seluruh adegan ditandai siap digabung (merge) saat proses Render Final.', 'success');
+        showToast('Merge memerlukan backend render worker (FFmpeg). Belum dijalankan.', 'warn');
       });
       document.getElementById('tlSnapshotBtn').addEventListener('click', () => {
         const canvas = document.getElementById('studioCanvas');
@@ -1874,12 +1878,12 @@ create policy "Users read own usage" on usage_logs
       document.getElementById('reportDownloadJsonBtn').addEventListener('click', () => {
         const proj = getProject(state.activeProjectId);
         downloadJson(`laporan_${proj.id}.json`, {
-          status: 'Produksi video berhasil diselesaikan.',
+          status: 'Belum dirender: menunggu backend worker.',
           project: proj,
           scenes: getActiveProjectScenes(),
           editor: state.editor
         });
-        showToast('Laporan & manifes produksi diunduh.', 'success');
+        showToast('Laporan status diunduh (belum berisi hasil render).', 'info');
       });
       document.getElementById('reportPreviewBtn').addEventListener('click', () => {
         const m = document.getElementById('reportModal');
@@ -1902,6 +1906,19 @@ create policy "Users read own usage" on usage_logs
         ta.remove();
         showToast('Skema SQL Supabase berhasil disalin!', 'success');
       }
+
+      // Status backend sungguhan dari /api/providers (tanpa memanggil provider)
+      fetch('/api/providers').then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(data => {
+        const active = data.providers.filter(p => p.enabled).length;
+        document.getElementById('backendStatusText').textContent =
+          `Backend terhubung · ${active}/${data.providers.length} provider terkonfigurasi`;
+      }).catch(() => {
+        document.getElementById('backendStatusText').textContent =
+          'Backend belum terhubung · Render belum tersedia';
+      });
 
       // Initial renders
       renderDashboard();
